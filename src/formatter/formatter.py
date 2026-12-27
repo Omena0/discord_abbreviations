@@ -64,9 +64,11 @@ class DiscordMessageFormatter:
                 obj = guild.get_channel(int(raw))
             return f"#{getattr(obj, 'name', raw)}" if obj else unresolved("channel", raw)
 
-        text = re.sub(r"<@!?(\d+)>", user, text)
-        text = re.sub(r"<@&(\d+)>", role, text)
-        text = re.sub(r"<#(\d+)>", channel, text)
+        text = re.sub(r"<@!?(\\d+)>", user, text)
+        text = re.sub(r"<@&(\\d+)>", role, text)
+        text = re.sub(r"<#(\\d+)>", channel, text)
+        if not cfg.everyone_here:
+            text = text.replace("@everyone", "everyone").replace("@here", "here")
         return text
 
     def _decode_emojis(self, text: str) -> str:
@@ -74,7 +76,9 @@ class DiscordMessageFormatter:
         if not cfg.enabled:
             return text
         if cfg.custom_names or cfg.fallback_name:
-            text = re.sub(r"<a?:(\w+):\d+>", lambda match: f":{match.group(1)}:", text)
+            text = re.sub(r"<a?:(\\w+):\\d+>", lambda match: f":{match.group(1)}:", text)
+        if not cfg.unicode:
+            text = emoji.demojize(text, language="en")
         return text
 
     def _indent(self, content: str) -> str:
