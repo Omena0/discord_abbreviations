@@ -60,10 +60,13 @@ class GameStore:
             (channel_id,),
         )
         row = await cur.fetchone()
-        if row:
+        if row is not None:
             return int(row[0])
         cur = await db.execute("INSERT INTO matches(channel_id) VALUES(?)", (channel_id,))
-        return int(cur.lastrowid)
+        match_id = cur.lastrowid
+        if match_id is None:
+            raise RuntimeError("SQLite did not return an ID for the new match.")
+        return match_id
 
     async def record_attack(self, *, channel_id: int, attacker_id: int, username: str,
                             target_id: int | None, message_id: int, shorthand: str,
