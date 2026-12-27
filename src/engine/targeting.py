@@ -1,7 +1,7 @@
 """TETR.IO-inspired target selection: RANDOM, EVEN, ELIMS, PAYBACK."""
 from __future__ import annotations
 from random import Random
-from collections.abc import Sequence
+from typing import Sequence
 from .models import GamePlayer, TargetMode
 
 
