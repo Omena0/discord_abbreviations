@@ -210,12 +210,21 @@ class GameService:
         except asyncio.CancelledError:
             return
         except Exception:
-            log.exception("AI evaluation or attack resolution failed")
+            log.exception("Attack evaluation or resolution failed")
+            current = asyncio.current_task()
+            for task in list(state.tasks.values()):
+                if task is not current and not task.done():
+                    task.cancel()
             if state.match:
                 state.match.finished = True
+                try:
+                    await self.store.abort_match(state.match)
+                except Exception:
+                    log.exception("Failed to persist aborted match")
             state.pending_attacks.clear()
+            state.current_attacker_id = None
             await channel.send(
-                "Game ended: AI evaluation failed. Check the bot logs and local inference server.")
+                "Game ended: attack processing failed. Check the bot logs and local AI server.")
         finally:
             if state.revisions.get(user_id) == revision:
                 state.tasks.pop(user_id, None)
