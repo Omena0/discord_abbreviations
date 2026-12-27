@@ -1,5 +1,6 @@
 """discord.py client and slash-command registration."""
 from __future__ import annotations
+import asyncio
 import logging
 import discord
 from discord import Interaction, app_commands
@@ -149,16 +150,21 @@ def register_commands(bot: AbbreviationBot) -> None:
             return
         state = bot.service.channels.get(interaction.channel_id)
         if state:
-            for task in state.tasks.values():
-                task.cancel()
-            if state.match and not state.match.finished:
-                await bot.service.store.abort_match(state.match)
-            state.tasks.clear()
-            state.pending_attacks.clear()
-            state.match = None
-            state.notifications.clear()
-            state.current_attacker_id = None
-            state.finish_notified = False
+            async with state.event_lock:
+                tasks = [task for task in state.tasks.values() if not task.done()]
+                for task in tasks:
+                    task.cancel()
+                if tasks:
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                async with state.apply_lock:
+                    if state.match and not state.match.finished:
+                        await bot.service.store.abort_match(state.match)
+                    state.tasks.clear()
+                    state.pending_attacks.clear()
+                    state.match = None
+                    state.notifications.clear()
+                    state.current_attacker_id = None
+                    state.finish_notified = False
         await interaction.response.send_message("Channel game reset.", ephemeral=True)
 
     @admin.command(name="status", description="Show bot and local AI configuration.")
