@@ -165,18 +165,16 @@ class GameService:
             # Complete AI calls before changing game state so cancellation/restarts
             # never leave half a combo applied.
             evaluated = []
-            for message, parsed in batch:
-                evaluation = await asyncio.wait_for(
-                    self.judge.evaluate(
+            async with asyncio.timeout(self.settings.max_pending_evaluation_seconds):
+                for message, parsed in batch:
+                    evaluation = await self.judge.evaluate(
                         context=context, author=message.author.display_name,
                         shorthand=parsed.shorthand, expansion=parsed.expansion,
-                        previous_messages=previous),
-                    timeout=self.settings.max_pending_evaluation_seconds,
-                )
-                breakdown = score_attack(
-                    parsed.shorthand, parsed.expansion, evaluation,
-                    weights=self.settings.weights, base_damage=self.settings.base_damage)
-                evaluated.append((message, parsed, evaluation, breakdown))
+                        previous_messages=previous)
+                    breakdown = score_attack(
+                        parsed.shorthand, parsed.expansion, evaluation,
+                        weights=self.settings.weights, base_damage=self.settings.base_damage)
+                    evaluated.append((message, parsed, evaluation, breakdown))
 
             async with state.apply_lock:
                 if state.revisions.get(user_id) != revision:
