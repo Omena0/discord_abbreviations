@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.12+
+- Python 3.12 or newer (3.15 is supported; CI also checks 3.15 free-threaded)
 - A Discord application and bot token
 - A local inference server exposing an OpenAI-compatible chat-completions endpoint
 - Git (for development)
@@ -78,6 +78,13 @@ Or:
 
 ```bash
 python -m pytest
+```
+
+For development, run the type checker and linter too:
+
+```bash
+basedpyright
+ruff check src tests
 ```
 
 ## Troubleshooting
