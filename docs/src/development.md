@@ -39,5 +39,5 @@ Markdown source lives in `docs/src/`. Navigation is configured in `docs/config.j
 Build locally with:
 
 ```bash
-fr-docs build --config docs/config.json
+cd docs && fr-docs build --config config.json
 ```
