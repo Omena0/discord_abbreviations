@@ -76,4 +76,5 @@ class GamePlayer:
     last_attacker_id: int | None = None
     attacks_in_combo: int = 0
     turn_damage: float = 0.0
+    biggest_turn_damage: float = 0.0
     next_turn_multiplier: float = 1.0
