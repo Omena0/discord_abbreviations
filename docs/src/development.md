@@ -16,6 +16,10 @@ docs/
   site/         Generated documentation output
 ```
 
+## Supported Python versions
+
+The test workflow covers Python 3.12, 3.13, 3.14, and 3.15, plus the 3.15 free-threaded build (`3.15t`). The free-threaded job is an explicit compatibility check: dependencies and runtime behavior can still differ from the standard GIL-enabled build.
+
 ## Tests
 
 Run all tests:
@@ -25,6 +29,17 @@ python tests/run.py
 ```
 
 The suite is also compatible with pytest directly.
+
+## Type checking and lint
+
+Basedpyright is configured in `pyproject.toml` with `typeCheckingMode = "basic"`, targeting both `src/` and `tests/`. Ruff handles static lint checks.
+
+Run both locally:
+
+```bash
+basedpyright
+ruff check src tests
+```
 
 ## Type annotations
 
