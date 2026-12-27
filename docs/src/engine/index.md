@@ -76,4 +76,4 @@ The multiplier applies to cumulative combo damage, not separately to each attack
 
 ## Persistence
 
-`GameStore` stores matches, participants, attacks, and cross-match player statistics in SQLite. Global leaderboards include ELO, eliminations, damage, attacks, victories, and biggest turn.
+`GameStore` stores matches, participants, attacks, and cross-match player statistics in SQLite. Global leaderboards include ELO, eliminations, damage, attacks, victories, and biggest turn. Match state is held in memory; on process restart, any persisted active match is closed as interrupted rather than silently mixing its next session into the old record.
