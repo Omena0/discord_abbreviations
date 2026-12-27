@@ -3,26 +3,27 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from collections.abc import Sequence
 import discord
 from ..config import Settings
 from ..engine.acronym import parse_attack
-from ..engine.game import Match
+from ..engine.game import AttackResult, Match
 from ..engine.judge import AIJudge
-from ..engine.models import TargetMode
-from ..engine.scoring import score_attack
+from ..engine.models import AttackParse, Evaluation, TargetMode
+from ..engine.scoring import DamageBreakdown, score_attack
 from ..engine.store import GameStore
 from ..formatter import DiscordMessageFormatter, FormatterPreset
 
 log = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(slots=True)
 class ChannelState:
     match: Match | None = None
     history: list[discord.Message] = field(default_factory=list)
-    tasks: dict[int, asyncio.Task] = field(default_factory=dict)
+    tasks: dict[int, asyncio.Task[None]] = field(default_factory=dict)
     revisions: dict[int, int] = field(default_factory=dict)
-    pending_attacks: dict[int, list[tuple[discord.Message, object]]] = field(default_factory=dict)
+    pending_attacks: dict[int, list[tuple[discord.Message, AttackParse]]] = field(default_factory=dict)
     notifications: dict[int, discord.Message] = field(default_factory=dict)
     event_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     apply_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -31,7 +32,7 @@ class ChannelState:
 
 
 class ReasoningView(discord.ui.View):
-    def __init__(self, reasoning: str):
+    def __init__(self, reasoning: str) -> None:
         super().__init__(timeout=300)
         self.reasoning = reasoning or "No explanation returned by the judge."
 
@@ -42,7 +43,7 @@ class ReasoningView(discord.ui.View):
 
 
 class GameService:
-    def __init__(self, client: discord.Client, settings: Settings):
+    def __init__(self, client: discord.Client, settings: Settings) -> None:
         self.client, self.settings = client, settings
         self.store = GameStore(settings.database_path)
         self.judge = AIJudge(settings.ai_base_url, settings.ai_api_key, settings.ai_model,
@@ -214,14 +215,14 @@ class GameService:
             if state.revisions.get(user_id) == revision:
                 state.tasks.pop(user_id, None)
 
-    def _context_text(self, messages: list[discord.Message]) -> str:
+    def _context_text(self, messages: Sequence[discord.Message]) -> str:
         return self.formatter.format_messages(messages)[-self.settings.history_tokens * 4:]
 
     async def _invalid(self, message: discord.Message, reason: str) -> None:
         await message.channel.send(embed=discord.Embed(
             title="Invalid reverse acronym", description=reason, color=discord.Color.red()))
 
-    async def _notify(self, channel: discord.abc.Messageable, results: list,
+    async def _notify(self, channel: discord.abc.Messageable, results: Sequence[tuple[discord.Message, AttackParse, AttackResult]],
                       state: ChannelState) -> None:
         _, parsed, result = results[-1]
         match = state.match
@@ -251,7 +252,7 @@ class GameService:
             dimensions = ", ".join(f"{key}: {value:.2f}"
                                    for key, value in result.breakdown.dimensions.items())
             embed.set_footer(text=dimensions[:2048])
-        sent = await channel.send(embed=embed, view=ReasoningView(result.evaluation.reasoning))
+        sent = await channel.send(embed=embed, view=ReasoningView(result.evaluation.reasoning if result.evaluation else ""))
         state.notifications[result.attacker_id] = sent
         for _, _, attack_result in results:
             for eliminated_id in attack_result.eliminated:
