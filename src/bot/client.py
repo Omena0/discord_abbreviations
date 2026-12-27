@@ -28,10 +28,6 @@ class AbbreviationBot(discord.Client):
         log.info("Logged in as %s", self.user)
 
     async def on_message(self, message: discord.Message) -> None:
-        if message.author.bot and self.settings.ignore_bots:
-            if self.settings.include_bots_in_context:
-                await self.service.on_message(message)
-            return
         await self.service.on_message(message)
 
     async def close(self) -> None:
