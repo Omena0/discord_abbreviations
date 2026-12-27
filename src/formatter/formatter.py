@@ -21,8 +21,6 @@ class MentionContext(Protocol):
     @property
     def role_mentions(self) -> Sequence[discord.Role]: ...
 
-    @property
-    def channel_mentions(self) -> Sequence[discord.abc.GuildChannel]: ...
 
 
 class DiscordMessageFormatter:
@@ -48,7 +46,7 @@ class DiscordMessageFormatter:
         guild = message.guild
         users = {user.id: user for user in message.mentions}
         roles = {role.id: role for role in message.role_mentions}
-        channels = {channel.id: channel for channel in message.channel_mentions}
+        channels = {channel.id: channel for channel in getattr(message, "channel_mentions", ())}
 
         def unresolved(kind: str, raw: str) -> str:
             return f"@{kind}-{raw}" if cfg.unresolved_ids else f"<{kind}:{raw}>"
