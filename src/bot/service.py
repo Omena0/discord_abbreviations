@@ -100,6 +100,9 @@ class GameService:
                         player.targeting = TargetMode(self.settings.default_targeting)
                     except ValueError:
                         player.targeting = TargetMode.RANDOM
+                elif not player.alive:
+                    await self._invalid(message, "You have been eliminated from this match.")
+                    return
 
             previous_attacker = state.current_attacker_id
             if previous_attacker is not None and previous_attacker != message.author.id:
@@ -151,13 +154,15 @@ class GameService:
         try:
             if delay:
                 await asyncio.sleep(delay)
-            batch = list(state.pending_attacks.get(user_id, ()))
+            batch: list[tuple[discord.Message, AttackParse]] = list(
+                state.pending_attacks.get(user_id, ())
+            )
             if not batch:
                 return
             batch_ids = {message.id for message, _ in batch}
             context_messages = list(state.history[-self.settings.max_context_messages:])
             context = self._context_text([m for m in context_messages if m.id not in batch_ids])
-            previous = [
+            previous: list[dict[str, str]] = [
                 {"author": m.author.display_name, "content": m.content}
                 for m in context_messages
                 if not m.author.bot and m.author.id != user_id and m.id not in batch_ids
@@ -165,7 +170,7 @@ class GameService:
 
             # Complete AI calls before changing game state so cancellation/restarts
             # never leave half a combo applied.
-            evaluated = []
+            evaluated: list[tuple[discord.Message, AttackParse, Evaluation, DamageBreakdown]] = []
             async with asyncio.timeout(self.settings.max_pending_evaluation_seconds):
                 for message, parsed in batch:
                     evaluation = await self.judge.evaluate(
@@ -182,7 +187,7 @@ class GameService:
                     return
                 if len(state.pending_attacks.get(user_id, ())) != len(batch):
                     return
-                results = []
+                results: list[tuple[discord.Message, AttackParse, AttackResult]] = []
                 for message, parsed, evaluation, breakdown in evaluated:
                     if state.match is None or state.match.finished:
                         break
@@ -226,6 +231,7 @@ class GameService:
                       state: ChannelState) -> None:
         _, parsed, result = results[-1]
         match = state.match
+        assert match is not None
         attacker = match.players[result.attacker_id]
         target = match.players.get(result.target_id) if result.target_id else None
         previous = state.notifications.get(result.attacker_id)
@@ -235,7 +241,8 @@ class GameService:
             except discord.NotFound:
                 pass
             except discord.Forbidden:
-                log.warning("Cannot delete previous attack notification in channel %s", channel.id)
+                log.warning("Cannot delete previous attack notification in channel %s",
+                            getattr(channel, "id", "unknown"))
         embed = discord.Embed(title=f"{attacker.username} attacked!",
                               description=f"**{parsed.shorthand}** = {parsed.expansion}",
                               color=discord.Color.orange())
