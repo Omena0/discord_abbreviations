@@ -6,7 +6,7 @@ import discord
 from discord import Interaction, app_commands
 from ..config import Settings
 from ..engine.models import TargetMode
-from .service import GameService
+from .service import ChannelState, GameService
 
 log = logging.getLogger(__name__)
 
@@ -45,12 +45,17 @@ def _is_admin(interaction: Interaction, settings: Settings) -> bool:
     )
 
 
+def _channel_state(bot: AbbreviationBot, interaction: Interaction) -> ChannelState | None:
+    channel_id = interaction.channel_id
+    return bot.service.channels.get(channel_id) if channel_id is not None else None
+
+
 def register_commands(bot: AbbreviationBot) -> None:
     game = app_commands.Group(name="game", description="Current channel game.")
 
     @game.command(name="stats", description="Show current match statistics.")
     async def game_stats(interaction: Interaction) -> None:
-        state = bot.service.channels.get(interaction.channel_id)
+        state = _channel_state(bot, interaction)
         match = state.match if state else None
         if not match:
             await interaction.response.send_message("No active game in this channel.", ephemeral=True)
@@ -67,7 +72,7 @@ def register_commands(bot: AbbreviationBot) -> None:
 
     @game.command(name="players", description="Show all players and their HP.")
     async def game_players(interaction: Interaction) -> None:
-        state = bot.service.channels.get(interaction.channel_id)
+        state = _channel_state(bot, interaction)
         match = state.match if state else None
         if not match:
             await interaction.response.send_message("No active game in this channel.", ephemeral=True)
@@ -81,7 +86,7 @@ def register_commands(bot: AbbreviationBot) -> None:
 
     @game.command(name="leaderboard", description="Show the current match leaderboard.")
     async def game_leaderboard(interaction: Interaction) -> None:
-        state = bot.service.channels.get(interaction.channel_id)
+        state = _channel_state(bot, interaction)
         match = state.match if state else None
         if not match:
             await interaction.response.send_message("No active game in this channel.", ephemeral=True)
@@ -96,7 +101,7 @@ def register_commands(bot: AbbreviationBot) -> None:
 
     @game.command(name="placements", description="Show elimination order for this match.")
     async def game_placements(interaction: Interaction) -> None:
-        state = bot.service.channels.get(interaction.channel_id)
+        state = _channel_state(bot, interaction)
         match = state.match if state else None
         if not match:
             await interaction.response.send_message("No active game in this channel.", ephemeral=True)
@@ -133,8 +138,10 @@ def register_commands(bot: AbbreviationBot) -> None:
     ])
     async def target(interaction: Interaction, mode: str) -> None:
         try:
-            await bot.service.set_targeting(interaction.channel_id, interaction.user.id,
-                                             TargetMode(mode))
+            channel_id = interaction.channel_id
+            if channel_id is None:
+                raise ValueError("This command can only be used in a server channel.")
+            await bot.service.set_targeting(channel_id, interaction.user.id, TargetMode(mode))
         except (ValueError, KeyError) as exc:
             await interaction.response.send_message(str(exc), ephemeral=True)
         else:
@@ -148,7 +155,7 @@ def register_commands(bot: AbbreviationBot) -> None:
         if not _is_admin(interaction, bot.settings):
             await interaction.response.send_message("Administrator permission required.", ephemeral=True)
             return
-        state = bot.service.channels.get(interaction.channel_id)
+        state = _channel_state(bot, interaction)
         if state:
             async with state.event_lock:
                 tasks = [task for task in state.tasks.values() if not task.done()]
