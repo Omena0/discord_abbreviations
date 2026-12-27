@@ -46,13 +46,19 @@ class AIJudge:
         def score(key: str) -> float:
             return max(0.0, min(1.0, float(data.get(key, 0))))
         effects = []
-        for raw in data.get("effects", []):
+        raw_effects = data.get("effects", [])
+        if isinstance(raw_effects, str):
+            raw_effects = [raw_effects]
+        for raw in raw_effects:
             try:
                 parsed = SpecialEffect(raw)
             except ValueError:
                 continue
             if parsed is not SpecialEffect.NONE and parsed not in effects:
                 effects.append(parsed)
+        if SpecialEffect.REVERSE_CRIT in effects:
+            effects = [effect for effect in effects
+                       if effect is not SpecialEffect.PARTIAL_REVERSE_CRIT]
         return Evaluation(
             grammar=score("grammar"), relevance=score("relevance"),
             creativity=score("creativity"), fun=score("fun"), rarity=score("rarity"),
