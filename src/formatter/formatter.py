@@ -10,6 +10,12 @@ from .config import FormatterConfig, FormatterPreset
 
 
 class DiscordMessageFormatter:
+    """Format discord.py messages for prompts, logs, or other plain-text consumers.
+
+    Pass a full FormatterConfig or a named preset. Config objects are copied so
+    mutating one formatter never changes another formatter's settings.
+    """
+
     def __init__(self, config: FormatterConfig | None = None,
                  preset: FormatterPreset | str = FormatterPreset.STANDARD):
         self.config = config.clone() if config else FormatterPreset(preset).build()
@@ -23,123 +29,143 @@ class DiscordMessageFormatter:
         cfg = self.config.mentions
         if not cfg.enabled:
             return text
+        guild = message.guild
+        users = {user.id: user for user in message.mentions}
+        roles = {role.id: role for role in message.role_mentions}
+        channels = {channel.id: channel for channel in message.channel_mentions}
+
+        def unresolved(kind: str, raw: str) -> str:
+            return f"@{kind}-{raw}" if cfg.unresolved_ids else f"<{kind}:{raw}>"
 
         def user(match: re.Match[str]) -> str:
             if not cfg.users:
                 return match.group(0)
             raw = match.group(1)
-            obj = message.guild.get_member(int(raw)) if message.guild else None
-            obj = obj or message.guild.get_member_named(raw) if message.guild else obj
-            return f"@{self._name(obj, raw)}" if obj else (f"@{raw}" if cfg.unresolved_ids else match.group(0))
+            obj = users.get(int(raw))
+            if obj is None and guild:
+                obj = guild.get_member(int(raw))
+            return f"@{self._name(obj, raw)}" if obj else unresolved("user", raw)
 
         def role(match: re.Match[str]) -> str:
             if not cfg.roles:
                 return match.group(0)
             raw = match.group(1)
-            obj = message.guild.get_role(int(raw)) if message.guild else None
-            return f"@{obj.name}" if obj else (f"@role-{raw}" if cfg.unresolved_ids else match.group(0))
+            obj = roles.get(int(raw)) or (guild.get_role(int(raw)) if guild else None)
+            return f"@{obj.name}" if obj else unresolved("role", raw)
 
         def channel(match: re.Match[str]) -> str:
             if not cfg.channels:
                 return match.group(0)
             raw = match.group(1)
-            obj = message.guild.get_channel(int(raw)) if message.guild else None
-            return f"#{getattr(obj, 'name', raw)}" if obj else (f"#channel-{raw}" if cfg.unresolved_ids else match.group(0))
+            obj = channels.get(int(raw))
+            if obj is None and guild:
+                obj = guild.get_channel(int(raw))
+            return f"#{getattr(obj, 'name', raw)}" if obj else unresolved("channel", raw)
 
         text = re.sub(r"<@!?(\d+)>", user, text)
         text = re.sub(r"<@&(\d+)>", role, text)
         text = re.sub(r"<#(\d+)>", channel, text)
-        if cfg.everyone_here:
-            text = text.replace("@everyone", "@everyone").replace("@here", "@here")
         return text
 
     def _decode_emojis(self, text: str) -> str:
-        if not self.config.emoji.enabled:
+        cfg = self.config.emoji
+        if not cfg.enabled:
             return text
-        # Discord.py commonly resolves unicode emoji directly in message.content.
-        # Custom emoji markup is reduced to its human-readable name.
-        if self.config.emoji.custom_names:
-            text = re.sub(r"<a?:(\w+):\d+>", lambda m: f":{m.group(1)}:", text)
+        if cfg.custom_names or cfg.fallback_name:
+            text = re.sub(r"<a?:(\w+):\d+>", lambda match: f":{match.group(1)}:", text)
         return text
 
     def _indent(self, content: str) -> str:
-        indent = self.config.content.indent
-        lines = content.splitlines() if self.config.content.preserve_multiline else [content.replace("\n", " ")]
-        return "\n".join(indent + line for line in lines) if lines else indent
+        cfg = self.config.content
+        lines = content.splitlines() if cfg.preserve_multiline else [content.replace("\n", " ")]
+        return "\n".join(cfg.indent + line for line in lines) if lines else cfg.indent
 
     def format_message(self, message: discord.Message) -> str:
-        c = self.config
+        cfg = self.config
         lines: list[str] = []
-        if c.author.enabled:
-            author = self._name(message.author, str(message.author))
-            if c.author.username and getattr(message.author, "name", None):
+        if cfg.author.enabled:
+            names: list[str] = []
+            username = getattr(message.author, "name", None)
+            display = getattr(message.author, "display_name", None)
+            if cfg.author.display_name and display:
+                names.append(str(display))
+            if cfg.author.username and username and username not in names:
+                names.append(str(username))
+            author = " (".join(names) + (")" if len(names) > 1 else "")
+            if not author:
                 author = str(message.author)
-            if c.author.display_name and getattr(message.author, "display_name", None):
-                author = message.author.display_name
-            if c.author.user_id:
-                author += f" (id={message.author.id})"
+            if cfg.author.user_id:
+                author += f" [id={message.author.id}]"
             lines.append(author)
-        if c.timestamp.enabled:
-            lines.append(message.created_at.strftime(c.timestamp.format))
-        if c.misc.channel:
-            lines.append(f"Channel: #{getattr(message.channel, 'name', message.channel.id)}")
-        if c.misc.thread and isinstance(message.channel, discord.Thread):
-            lines.append(f"Thread: {message.channel.name}")
-        if c.misc.message_id:
-            lines.append(f"Message ID: {message.id}")
-        if c.timestamp.edited and message.edited_at:
-            lines.append(f"Edited: {message.edited_at.strftime(c.timestamp.format)}")
 
-        if c.reply.enabled and message.reference and message.reference.message_id:
-            ref = message.reference.resolved
-            if isinstance(ref, discord.Message):
-                author = self._name(ref.author, str(ref.author)) if c.reply.include_author else "message"
-                lines.append(f"Replying to {author}:")
-                if c.reply.include_content and ref.content:
-                    lines.append(self._indent(self._decode_emojis(self._decode_mentions(ref.content, ref))))
+        if cfg.timestamp.enabled:
+            lines.append(message.created_at.strftime(cfg.timestamp.format))
+        if cfg.misc.channel:
+            lines.append(f"Channel: #{getattr(message.channel, 'name', message.channel.id)}")
+        if cfg.misc.thread and isinstance(message.channel, discord.Thread):
+            lines.append(f"Thread: {message.channel.name}")
+        if cfg.misc.message_id:
+            lines.append(f"Message ID: {message.id}")
+        if cfg.timestamp.edited and message.edited_at:
+            lines.append(f"Edited: {message.edited_at.strftime(cfg.timestamp.format)}")
+
+        if cfg.reply.enabled and message.reference and message.reference.message_id:
+            referenced = message.reference.resolved
+            if isinstance(referenced, discord.Message):
+                reply_author = self._name(referenced.author, str(referenced.author)) if cfg.reply.include_author else "message"
+                lines.append(f"Replying to {reply_author}:")
+                if cfg.reply.include_content and referenced.content:
+                    reply = self._decode_emojis(
+                        self._decode_mentions(referenced.content, referenced)
+                    )
+                    lines.append(self._indent(reply))
             else:
                 lines.append(f"Replying to message {message.reference.message_id}")
 
-        if c.content.enabled and message.content:
+        if cfg.content.enabled and message.content:
             content = self._decode_emojis(self._decode_mentions(message.content, message))
             lines.append(self._indent(content))
 
-        if c.attachments.enabled:
+        if cfg.attachments.enabled:
             for attachment in message.attachments:
-                parts = ["Attachment"]
-                if c.attachments.filename:
-                    parts.append(attachment.filename)
-                if c.attachments.content_type and attachment.content_type:
-                    parts.append(attachment.content_type)
-                lines.append(": ".join([parts[0], ", ".join(parts[1:])]) if len(parts) > 1 else parts[0])
-                if c.attachments.alt_text and attachment.description:
+                metadata = ["Attachment"]
+                if cfg.attachments.filename:
+                    metadata.append(attachment.filename)
+                if cfg.attachments.content_type and attachment.content_type:
+                    metadata.append(attachment.content_type)
+                lines.append(": ".join(metadata))
+                if cfg.attachments.alt_text and attachment.description:
                     lines.append(self._indent(attachment.description))
-                if c.attachments.url:
+                if cfg.attachments.url:
                     lines.append(self._indent(attachment.url))
 
-        if c.embeds.enabled:
+        if cfg.embeds.enabled:
             for embed in message.embeds:
-                if c.embeds.title and embed.title:
+                if cfg.embeds.title and embed.title:
                     lines.append(f"Embed: {embed.title}")
-                if c.embeds.description and embed.description:
+                if cfg.embeds.description and embed.description:
                     lines.append(self._indent(embed.description))
-                if c.embeds.url and embed.url:
+                if cfg.embeds.url and embed.url:
                     lines.append(self._indent(embed.url))
-                if c.embeds.fields:
+                if cfg.embeds.fields:
                     for field in embed.fields:
                         lines.append(self._indent(f"{field.name}: {field.value}"))
-                if c.embeds.footer and embed.footer.text:
+                if cfg.embeds.footer and embed.footer.text:
                     lines.append(self._indent(f"Footer: {embed.footer.text}"))
 
-        if c.reactions.enabled and message.reactions:
-            lines.append("Reactions: " + " ".join(
-                f"{str(r.emoji)} ×{r.count}" for r in message.reactions
-            ))
-        if c.misc.stickers and message.stickers:
-            lines.append("Stickers: " + ", ".join(s.name for s in message.stickers))
-        if c.misc.system_message and message.type is not discord.MessageType.default and not message.content:
+        if cfg.reactions.enabled and message.reactions:
+            reaction_text = []
+            for reaction in message.reactions:
+                emoji = reaction.emoji
+                label = f":{emoji.name}:" if isinstance(emoji, discord.PartialEmoji) else str(emoji)
+                reaction_text.append(f"{label} ×{reaction.count}")
+            lines.append("Reactions: " + " ".join(reaction_text))
+
+        if cfg.misc.stickers and message.stickers:
+            lines.append("Stickers: " + ", ".join(sticker.name for sticker in message.stickers))
+        if cfg.misc.system_message and message.type is not discord.MessageType.default and not message.content:
             lines.append(f"System message: {message.type.name}")
         return "\n".join(lines)
 
     def format_messages(self, messages: list[discord.Message]) -> str:
-        return "\n\n".join(self.format_message(m) for m in messages)
+        return "\n\n".join(self.format_message(message) for message in messages)
