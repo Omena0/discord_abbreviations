@@ -42,7 +42,11 @@ def validate_expansion(shorthand: str, expansion: str) -> AttackParse:
     # This mode is only activated when every word is title-initialized and at
     # least one word has a multi-character uppercase prefix.
     runs = [_leading_uppercase_run(word) for word in words]
-    title_marked = all(run >= 1 for run in runs) and any(run > 1 for run in runs)
+    title_marked = (
+        all(run >= 1 for run in runs)
+        and any(run > 1 for run in runs)
+        and not all(word.isupper() for word in words)
+    )
     if title_marked:
         pos = 0
         alignment: list[tuple[str, str]] = []
