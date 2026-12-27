@@ -203,7 +203,8 @@ class GameService:
                             username=message.author.display_name, target_id=result.target_id,
                             message_id=message.id, shorthand=parsed.shorthand,
                             expansion=parsed.expansion, damage=result.damage,
-                            evaluation=result.evaluation, combo_total=result.combo_total_damage)
+                            evaluation=result.evaluation,
+                            turn_damage=state.match.players[user_id].turn_damage)
                 if state.match and state.match.finished and not state.finish_notified:
                     state.finish_notified = True
                     await self._finish(channel, state)
@@ -255,7 +256,7 @@ class GameService:
         embed = discord.Embed(title=f"{attacker.username} attacked!",
                               description=f"**{parsed.shorthand}** = {parsed.expansion}",
                               color=discord.Color.orange())
-        embed.add_field(name="Damage", value=f"**{result.combo_total_damage:.2f}**", inline=True)
+        embed.add_field(name="Damage dealt this turn", value=f"**{attacker.turn_damage:.2f}**", inline=True)
         embed.add_field(name="Combo", value=f"**×{result.combo_multiplier:.2f}**", inline=True)
         embed.add_field(name="Turn bonus", value=f"**×{result.turn_bonus_multiplier:.2f}**", inline=True)
         embed.add_field(name="Critical", value=f"**×{result.critical_multiplier:.2f}**", inline=True)
