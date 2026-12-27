@@ -1,7 +1,7 @@
 """Local OpenAI-compatible AI judge. No hosted API is required."""
 from __future__ import annotations
 import json
-from collections.abc import Mapping, Sequence
+from typing import Mapping, Sequence
 from openai import AsyncOpenAI
 from .models import Evaluation, SpecialEffect
 
