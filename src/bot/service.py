@@ -102,6 +102,8 @@ class GameService:
                 # A valid attack by another player closes the previous combo.
                 # Flush it before queuing the new attack, preserving chat order.
                 await self._force_flush(message.channel, previous_attacker, state)
+                if state.match and state.match.finished:
+                    return
 
             state.current_attacker_id = message.author.id
             state.pending_attacks.setdefault(message.author.id, []).append((message, parsed))
@@ -239,15 +241,21 @@ class GameService:
             embed.set_footer(text=dimensions[:2048])
         sent = await channel.send(embed=embed, view=ReasoningView(result.evaluation.reasoning))
         state.notifications[result.attacker_id] = sent
-        for eliminated_id in result.eliminated:
-            await channel.send(embed=discord.Embed(
-                title=f"{match.players[eliminated_id].username} was eliminated!",
-                color=discord.Color.dark_red()))
+        for _, _, attack_result in results:
+            for eliminated_id in attack_result.eliminated:
+                await channel.send(embed=discord.Embed(
+                    title=f"{match.players[eliminated_id].username} was eliminated!",
+                    color=discord.Color.dark_red()))
 
     async def _finish(self, channel: discord.abc.Messageable, state: ChannelState) -> None:
         match = state.match
         if not match:
             return
+        current = asyncio.current_task()
+        for task in list(state.tasks.values()):
+            if task is not current and not task.done():
+                task.cancel()
+        state.pending_attacks.clear()
         winner = next((p for p in match.players.values() if p.alive), None)
         placements = "\n".join(
             f"{i}. {match.players[user_id].username}"
