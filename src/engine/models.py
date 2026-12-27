@@ -38,14 +38,16 @@ class Evaluation:
     relevance: float
     creativity: float
     fun: float
+    rarity: float = 0.0
     effect: SpecialEffect = SpecialEffect.NONE
     reverse_coverage: float = 0.0
     self_heal_fraction: float = 0.5
     reasoning: str = ""
+
     @property
     def scores(self) -> dict[str, float]:
         return {"grammar": self.grammar, "relevance": self.relevance,
-                "creativity": self.creativity, "fun": self.fun}
+                "creativity": self.creativity, "fun": self.fun, "rarity": self.rarity}
 
 
 @dataclass(slots=True)
@@ -63,3 +65,4 @@ class GamePlayer:
     last_attacker_id: int | None = None
     attacks_in_combo: int = 0
     turn_damage: float = 0.0
+    next_turn_multiplier: float = 1.0
