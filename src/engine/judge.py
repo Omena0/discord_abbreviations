@@ -21,8 +21,8 @@ Detect zero or more independent effects; they can stack:
 - partial_reverse_crit: covers a non-empty proper portion of one previous message in order; 1.1x.
 Use only one previous message for reverse crit. Do not award brutal for a self-directed roast.
 Return JSON only: grammar, relevance, creativity, fun, rarity, effects (array of effect names),
-reverse_coverage, self_heal_fraction, reasoning. All scores/fractions are 0..1.
-reasoning is a concise private rationale suitable for an ephemeral explanation.
+reverse_coverage, self_heal_fraction, summary. All scores/fractions are 0..1.
+summary is one short user-facing explanation of the result, not internal reasoning or chain-of-thought.
 """
 
 
@@ -64,5 +64,5 @@ class AIJudge:
             creativity=score("creativity"), fun=score("fun"), rarity=score("rarity"),
             effects=effects, reverse_coverage=score("reverse_coverage"),
             self_heal_fraction=score("self_heal_fraction"),
-            reasoning=str(data.get("reasoning", "")),
+            reasoning=str(data.get("summary", "")),
         )
