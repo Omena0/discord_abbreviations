@@ -1,7 +1,6 @@
 """Match rules and cumulative combo damage resolution."""
 from __future__ import annotations
 from dataclasses import dataclass, field
-from collections.abc import Mapping
 from .models import Evaluation, GamePlayer, SpecialEffect, TargetMode
 from .scoring import DamageBreakdown
 from .targeting import choose_target
@@ -67,7 +66,7 @@ class Match:
         return multiplier
 
     def apply_attack(self, attacker_id: int, breakdown: DamageBreakdown,
-                     evaluation: Evaluation, weights: Mapping[str, float] | None = None) -> AttackResult:
+                     evaluation: Evaluation) -> AttackResult:
         """Apply incremental damage while basing combo bonus on cumulative damage."""
         if self.finished:
             raise RuntimeError("Match has ended.")
