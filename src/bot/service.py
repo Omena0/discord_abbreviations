@@ -8,7 +8,7 @@ from ..config import Settings
 from ..engine.acronym import parse_attack
 from ..engine.game import Match
 from ..engine.judge import AIJudge
-from ..engine.models import Evaluation, TargetMode
+from ..engine.models import TargetMode
 from ..engine.scoring import score_attack
 from ..engine.store import GameStore
 from ..formatter import DiscordMessageFormatter, FormatterPreset
@@ -24,7 +24,9 @@ class ChannelState:
     revisions: dict[int, int] = field(default_factory=dict)
     pending_attacks: dict[int, list[tuple[discord.Message, object]]] = field(default_factory=dict)
     notifications: dict[int, discord.Message] = field(default_factory=dict)
-    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    event_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    apply_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    current_attacker_id: int | None = None
     finish_notified: bool = False
 
 
@@ -59,21 +61,22 @@ class GameService:
         if message.channel.id not in self.settings.channel_ids:
             return
         state = self.state(message.channel.id)
-        if message.author.bot:
-            if self.settings.include_bots_in_context:
-                state.history.append(message)
-                state.history = state.history[-self.settings.max_context_messages:]
-            return
-        state.history.append(message)
-        state.history = state.history[-self.settings.max_context_messages:]
-        parsed = parse_attack(message.content)
-        if parsed is None:
-            return
-        if not parsed.valid:
-            await self._invalid(message, parsed.error or "Invalid acronym alignment.")
-            return
+        async with state.event_lock:
+            if message.author.bot:
+                if self.settings.include_bots_in_context:
+                    state.history.append(message)
+                    state.history = state.history[-self.settings.max_context_messages:]
+                return
 
-        async with state.lock:
+            state.history.append(message)
+            state.history = state.history[-self.settings.max_context_messages:]
+            parsed = parse_attack(message.content)
+            if parsed is None:
+                return
+            if not parsed.valid:
+                await self._invalid(message, parsed.error or "Invalid acronym alignment.")
+                return
+
             if state.match is None or state.match.finished:
                 state.match = Match(
                     message.channel.id, self.settings.starting_hp, self.settings.combo_step,
@@ -81,18 +84,29 @@ class GameService:
                     self.settings.next_turn_carry_multiplier,
                 )
                 state.pending_attacks.clear()
+                state.current_attacker_id = None
+                state.notifications.clear()
                 state.finish_notified = False
-            player = state.match.join(message.author.id, message.author.display_name,
-                                      self.settings.default_elo)
-            try:
-                player.targeting = TargetMode(self.settings.default_targeting)
-            except ValueError:
-                player.targeting = TargetMode.RANDOM
+
+            is_new_player = message.author.id not in state.match.players
+            elo = await self.store.get_elo(message.author.id, self.settings.default_elo)
+            player = state.match.join(message.author.id, message.author.display_name, elo)
+            if is_new_player:
+                try:
+                    player.targeting = TargetMode(self.settings.default_targeting)
+                except ValueError:
+                    player.targeting = TargetMode.RANDOM
+
+            previous_attacker = state.current_attacker_id
+            if previous_attacker is not None and previous_attacker != message.author.id:
+                # A valid attack by another player closes the previous combo.
+                # Flush it before queuing the new attack, preserving chat order.
+                await self._force_flush(message.channel, previous_attacker, state)
+
+            state.current_attacker_id = message.author.id
             state.pending_attacks.setdefault(message.author.id, []).append((message, parsed))
-            if sum(p.alive for p in state.match.players.values()) < 2:
-                return
-            for player_id in tuple(state.pending_attacks):
-                self._restart_evaluation(message.channel, player_id, state)
+            if sum(p.alive for p in state.match.players.values()) >= 2:
+                self._restart_evaluation(message.channel, message.author.id, state)
 
     def _restart_evaluation(self, channel: discord.abc.Messageable,
                             user_id: int, state: ChannelState) -> None:
@@ -102,20 +116,41 @@ class GameService:
         state.revisions[user_id] = state.revisions.get(user_id, 0) + 1
         revision = state.revisions[user_id]
         state.tasks[user_id] = asyncio.create_task(
-            self._evaluate_batch(channel, user_id, state, revision)
+            self._evaluate_batch(channel, user_id, state, revision,
+                                 self.settings.evaluation_debounce_seconds)
         )
 
+    async def _force_flush(self, channel: discord.abc.Messageable,
+                           user_id: int, state: ChannelState) -> None:
+        if not state.pending_attacks.get(user_id):
+            return
+        old = state.tasks.pop(user_id, None)
+        if old and not old.done():
+            old.cancel()
+            await asyncio.gather(old, return_exceptions=True)
+        state.revisions[user_id] = state.revisions.get(user_id, 0) + 1
+        await self._evaluate_batch(channel, user_id, state,
+                                   state.revisions[user_id], delay=0)
+
     async def _evaluate_batch(self, channel: discord.abc.Messageable, user_id: int,
-                              state: ChannelState, revision: int) -> None:
+                              state: ChannelState, revision: int, delay: float) -> None:
         try:
-            await asyncio.sleep(self.settings.evaluation_debounce_seconds)
+            if delay:
+                await asyncio.sleep(delay)
             batch = list(state.pending_attacks.get(user_id, ()))
             if not batch:
                 return
+            batch_ids = {message.id for message, _ in batch}
             context_messages = list(state.history[-self.settings.max_context_messages:])
-            context = self._context_text(context_messages)
-            previous = [{"author": m.author.display_name, "content": m.content}
-                        for m in context_messages if not m.author.bot]
+            context = self._context_text([m for m in context_messages if m.id not in batch_ids])
+            previous = [
+                {"author": m.author.display_name, "content": m.content}
+                for m in context_messages
+                if not m.author.bot and m.author.id != user_id and m.id not in batch_ids
+            ]
+
+            # Complete AI calls before changing game state so cancellation/restarts
+            # never leave half a combo applied.
             evaluated = []
             for message, parsed in batch:
                 evaluation = await self.judge.evaluate(
@@ -127,7 +162,7 @@ class GameService:
                     weights=self.settings.weights, base_damage=self.settings.base_damage)
                 evaluated.append((message, parsed, evaluation, breakdown))
 
-            async with state.lock:
+            async with state.apply_lock:
                 if state.revisions.get(user_id) != revision:
                     return
                 if len(state.pending_attacks.get(user_id, ())) != len(batch):
@@ -159,7 +194,8 @@ class GameService:
             if state.match:
                 state.match.finished = True
             state.pending_attacks.clear()
-            await channel.send("Game ended: AI evaluation failed. Check the bot logs and local inference server.")
+            await channel.send(
+                "Game ended: AI evaluation failed. Check the bot logs and local inference server.")
         finally:
             if state.revisions.get(user_id) == revision:
                 state.tasks.pop(user_id, None)

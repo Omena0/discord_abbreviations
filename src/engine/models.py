@@ -40,9 +40,17 @@ class Evaluation:
     fun: float
     rarity: float = 0.0
     effect: SpecialEffect = SpecialEffect.NONE
+    effects: list[SpecialEffect] = field(default_factory=list)
     reverse_coverage: float = 0.0
     self_heal_fraction: float = 0.5
     reasoning: str = ""
+
+    @property
+    def active_effects(self) -> set[SpecialEffect]:
+        result = set(self.effects)
+        if self.effect is not SpecialEffect.NONE:
+            result.add(self.effect)
+        return result
 
     @property
     def scores(self) -> dict[str, float]:

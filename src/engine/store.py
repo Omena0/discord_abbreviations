@@ -122,6 +122,12 @@ class GameStore:
                                  (winner.user_id,))
             await db.commit()
 
+    async def get_elo(self, user_id: int, default: float = 1000.0) -> float:
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute("SELECT elo FROM player_stats WHERE user_id=?", (user_id,))
+            row = await cur.fetchone()
+            return float(row[0]) if row else default
+
     async def leaderboard(self, metric: str, limit: int = 10) -> list[dict]:
         allowed = {"elo", "eliminations", "damage", "attacks", "victories", "biggest_turn"}
         if metric not in allowed:
