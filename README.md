@@ -70,4 +70,4 @@ ruff check src tests
 python tests/run.py
 ```
 
-Basedpyright uses its `basic` type-checking mode.
+Basedpyright uses its `basic` type-checking mode, with both application code and tests included in the configured analysis.
