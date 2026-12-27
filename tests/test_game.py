@@ -90,3 +90,23 @@ def test_biggest_turn_damage_tracks_actual_damage():
     assert result.damage == 12.5
     assert attacker.turn_damage == 12.5
     assert attacker.biggest_turn_damage == 12.5
+
+
+
+@pytest.mark.asyncio
+async def test_initialize_closes_stale_active_matches(tmp_path):
+    store = GameStore(tmp_path / "game.sqlite3")
+    await store.initialize()
+    async with aiosqlite.connect(store.path) as db:
+        await db.execute("INSERT INTO matches(channel_id) VALUES(?)", (456,))
+        await db.commit()
+
+    await store.initialize()
+
+    async with aiosqlite.connect(store.path) as db:
+        cursor = await db.execute(
+            "SELECT active FROM matches WHERE channel_id=?", (456,)
+        )
+        row = await cursor.fetchone()
+
+    assert row == (0,)
