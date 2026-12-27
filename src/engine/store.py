@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
+
+from .game import Match
+from .models import GamePlayer
 
 import aiosqlite
 
@@ -10,7 +14,7 @@ from .models import Evaluation
 
 
 class GameStore:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str) -> None:
         self.path = str(path)
 
     async def initialize(self) -> None:
@@ -85,7 +89,7 @@ class GameStore:
             )
             await db.commit()
 
-    async def finish_match(self, match, elo_k: float = 32.0) -> None:
+    async def finish_match(self, match: Match, elo_k: float = 32.0) -> None:
         winner = next((p for p in match.players.values() if p.alive), None)
         placements = match.placements
         async with aiosqlite.connect(self.path) as db:
@@ -139,7 +143,7 @@ class GameStore:
             row = await cur.fetchone()
             return float(row[0]) if row else default
 
-    async def leaderboard(self, metric: str, limit: int = 10) -> list[dict]:
+    async def leaderboard(self, metric: str, limit: int = 10) -> list[dict[str, Any]]:
         allowed = {"elo", "eliminations", "damage", "attacks", "victories", "biggest_turn"}
         if metric not in allowed:
             raise ValueError("Unsupported leaderboard metric.")
