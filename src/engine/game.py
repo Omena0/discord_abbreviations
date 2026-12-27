@@ -1,8 +1,6 @@
 """Match rules and cumulative combo damage resolution."""
 from __future__ import annotations
-
 from dataclasses import dataclass, field
-
 from .models import Evaluation, GamePlayer, SpecialEffect
 from .scoring import DamageBreakdown
 from .targeting import choose_target
@@ -18,6 +16,7 @@ class AttackResult:
     combo_multiplier: float
     critical_multiplier: float
     combo_total_damage: float = 0.0
+    turn_bonus_multiplier: float = 1.0
     eliminated: list[int] = field(default_factory=list)
     breakdown: DamageBreakdown | None = None
     evaluation: Evaluation | None = None
@@ -38,6 +37,7 @@ class Match:
         self.combo_base_damage = 0.0
         self.combo_applied_damage = 0.0
         self.combo_notification_damage = 0.0
+        self.combo_turn_bonus = 1.0
         self.placements: list[int] = []
         self.finished = False
 
@@ -63,11 +63,7 @@ class Match:
 
     def apply_attack(self, attacker_id: int, breakdown: DamageBreakdown,
                      evaluation: Evaluation, weights: dict[str, float]) -> AttackResult:
-        """Apply one attack while calculating combo bonus on cumulative combo damage.
-
-        The incremental damage is the difference between the new cumulative
-        combo total and the previously applied total, not base_damage * combo.
-        """
+        """Apply incremental damage while basing combo bonus on cumulative damage."""
         if self.finished:
             raise RuntimeError("Match has ended.")
         attacker = self.players[attacker_id]
@@ -80,11 +76,13 @@ class Match:
             self.combo_base_damage = 0.0
             self.combo_applied_damage = 0.0
             self.combo_notification_damage = 0.0
+            self.combo_turn_bonus = attacker.next_turn_multiplier
+            attacker.next_turn_multiplier = 1.0
 
         self.combo_count += 1
         combo_multiplier = 1.0 + self.combo_step * (self.combo_count - 1)
         critical_multiplier = self._critical_multiplier(evaluation)
-        attack_power = breakdown.raw_damage * critical_multiplier
+        attack_power = breakdown.raw_damage * critical_multiplier * self.combo_turn_bonus
         healing = 0.0
         if evaluation.effect is SpecialEffect.SELF_GLAZE:
             potential_heal = attack_power * evaluation.self_heal_fraction
@@ -123,24 +121,22 @@ class Match:
                 if not candidates:
                     target = None
                     break
-                target = choose_target(attacker, candidates)
+                # Excess damage transfers once at 1.5x; a successful carry
+                # also grants the attacker 1.1x on their next combo/turn.
                 remaining *= carry_factor
+                attacker.next_turn_multiplier = self.carry_multiplier
                 carry_factor = 1.0
+                target = choose_target(attacker, candidates)
 
         attacker.total_attacks += 1
         attacker.turn_damage += actual_damage
         result = AttackResult(
-            attacker_id=attacker_id,
-            target_id=target.user_id if target else None,
-            damage=actual_damage,
-            healing=healing,
-            combo_count=self.combo_count,
-            combo_multiplier=combo_multiplier,
-            critical_multiplier=critical_multiplier,
+            attacker_id=attacker_id, target_id=target.user_id if target else None,
+            damage=actual_damage, healing=healing, combo_count=self.combo_count,
+            combo_multiplier=combo_multiplier, critical_multiplier=critical_multiplier,
             combo_total_damage=self.combo_notification_damage,
-            eliminated=eliminated,
-            breakdown=breakdown,
-            evaluation=evaluation,
+            turn_bonus_multiplier=self.combo_turn_bonus, eliminated=eliminated,
+            breakdown=breakdown, evaluation=evaluation,
         )
         alive = [p for p in self.players.values() if p.alive]
         if len(alive) <= 1 and len(self.players) >= 2:
