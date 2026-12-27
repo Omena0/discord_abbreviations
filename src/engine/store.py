@@ -48,6 +48,10 @@ class GameStore:
               evaluation_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             """)
+            # Match state is in memory; close records left active by a previous process.
+            await db.execute(
+                "UPDATE matches SET active=0,ended_at=CURRENT_TIMESTAMP WHERE active=1"
+            )
             await db.commit()
 
     async def _active_match_id(self, db: aiosqlite.Connection, channel_id: int) -> int:
