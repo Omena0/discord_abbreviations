@@ -82,6 +82,21 @@ def register_commands(bot: AbbreviationBot) -> None:
         ]
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
+    @game.command(name="leaderboard", description="Show the current match leaderboard.")
+    async def game_leaderboard(interaction: discord.Interaction):
+        state = bot.service.channels.get(interaction.channel_id)
+        match = state.match if state else None
+        if not match:
+            await interaction.response.send_message("No active game in this channel.", ephemeral=True)
+            return
+        ranked = sorted(match.players.values(),
+                        key=lambda p: (p.kills, p.damage_dealt, p.alive),
+                        reverse=True)
+        lines = [f"{i}. **{discord.utils.escape_markdown(p.username)}** — "
+                 f"{p.kills} KOs · {p.damage_dealt:.1f} damage · {p.hp:.1f} HP"
+                 for i, p in enumerate(ranked, 1)]
+        await interaction.response.send_message("\\n".join(lines), ephemeral=True)
+
     @game.command(name="placements", description="Show elimination order for this match.")
     async def game_placements(interaction: discord.Interaction):
         state = bot.service.channels.get(interaction.channel_id)
