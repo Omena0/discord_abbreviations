@@ -196,15 +196,19 @@ class GameService:
                     results.append((message, parsed, result))
                 state.pending_attacks.pop(user_id, None)
                 if results:
+                    match = state.match
+                    assert match is not None
                     await self._notify(channel, results, state)
                     for message, parsed, result in results:
+                        evaluation = result.evaluation
+                        assert evaluation is not None
                         await self.store.record_attack(
                             channel_id=message.channel.id, attacker_id=user_id,
                             username=message.author.display_name, target_id=result.target_id,
                             message_id=message.id, shorthand=parsed.shorthand,
                             expansion=parsed.expansion, damage=result.damage,
-                            evaluation=result.evaluation,
-                            turn_damage=state.match.players[user_id].turn_damage)
+                            evaluation=evaluation,
+                            turn_damage=match.players[user_id].turn_damage)
                 if state.match and state.match.finished and not state.finish_notified:
                     state.finish_notified = True
                     await self._finish(channel, state)
