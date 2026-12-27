@@ -2,6 +2,9 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import TypeAlias
+
+Alignment: TypeAlias = list[tuple[str, str]]
 
 
 class TargetMode(StrEnum):
@@ -28,7 +31,7 @@ class AttackParse:
     valid: bool
     consumed: int
     total: int
-    alignment: list[tuple[str, str]] = field(default_factory=list)
+    alignment: Alignment = field(default_factory=list)
     error: str | None = None
 
 
