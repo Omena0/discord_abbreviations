@@ -1,6 +1,10 @@
+import aiosqlite
+import pytest
+
 from src.engine.game import Match
 from src.engine.models import Evaluation, SpecialEffect
 from src.engine.scoring import DamageBreakdown
+from src.engine.store import GameStore
 
 
 def test_combo_multiplier_increments_per_attack():
@@ -52,11 +56,6 @@ def test_self_glaze_heals_and_reduces_damage():
     assert attacker.hp == 205
     assert result.combo_total_damage == 5
 
-import pytest
-
-from src.engine.store import GameStore
-
-
 @pytest.mark.asyncio
 async def test_abort_match_closes_active_database_record(tmp_path):
     store = GameStore(tmp_path / "game.sqlite3")
@@ -65,8 +64,6 @@ async def test_abort_match_closes_active_database_record(tmp_path):
     match.join(1, "one")
     match.join(2, "two")
     await store.abort_match(match)
-
-    import aiosqlite
 
     async with aiosqlite.connect(store.path) as db:
         cursor = await db.execute(
