@@ -1,5 +1,6 @@
-"""Reverse-acronym parser and strict sequential alignment."""
+"""Reverse-acronym parser with unique sequential word-prefix alignment."""
 from __future__ import annotations
+
 import re
 from .models import AttackParse
 
@@ -7,6 +8,7 @@ _VALID_MESSAGE = re.compile(r"^\s*(.*?)\s*=\s*(.*?)\s*$", re.DOTALL)
 
 
 def normalize_target(value: str) -> str:
+    """Keep Unicode letters and digits; discard whitespace and punctuation."""
     return "".join(ch.upper() for ch in value if ch.isalnum())
 
 
@@ -14,37 +16,78 @@ def _words(value: str) -> list[str]:
     return re.findall(r"[^\W_]+", value, flags=re.UNICODE)
 
 
+def _leading_uppercase_run(word: str) -> int:
+    count = 0
+    for char in word:
+        if char.isalpha() and char.isupper():
+            count += 1
+        else:
+            break
+    return count
+
+
 def validate_expansion(shorthand: str, expansion: str) -> AttackParse:
     target = normalize_target(shorthand)
     words = _words(expansion)
-    normalized_words = [normalize_target(word) for word in words]
+    normalized = [normalize_target(word) for word in words]
     if not target:
-        return AttackParse(shorthand, expansion, target, "", False, 0, 0, error="Empty shorthand.")
-    if not words:
-        return AttackParse(shorthand, expansion, target, "", False, 0, len(target), error="Empty expansion.")
+        return AttackParse(shorthand, expansion, target, "", False, 0, 0,
+                           error="Empty shorthand.")
+    if not words or any(not word for word in normalized):
+        return AttackParse(shorthand, expansion, target, "".join(normalized), False,
+                           0, len(target), error="Expansion must contain words.")
 
-    pos = 0
-    alignment: list[tuple[str, str]] = []
-    for original, word in zip(words, normalized_words, strict=True):
-        if not word:
-            return AttackParse(shorthand, expansion, target, "".join(normalized_words),
-                               False, pos, len(target), alignment, "Expansion contains an empty word.")
-        # Digits are literal: a digit in the shorthand must be consumed by the
-        # corresponding digit at the beginning of an expansion word.
-        consumed = 0
-        while consumed < len(word) and pos < len(target) and word[consumed] == target[pos]:
-            consumed += 1
-            pos += 1
-        if consumed == 0:
-            return AttackParse(shorthand, expansion, target, "".join(normalized_words),
-                               False, pos, len(target), alignment,
-                               f"{original!r} does not begin with the next required character.")
-        alignment.append((original, target[pos-consumed:pos]))
+    # Consecutive leading capitals explicitly mark multi-letter consumption:
+    # EXistential consumes EX; ordinary Titlecase words consume one initial.
+    # This mode is only activated when every word is title-initialized and at
+    # least one word has a multi-character uppercase prefix.
+    runs = [_leading_uppercase_run(word) for word in words]
+    title_marked = all(run >= 1 for run in runs) and any(run > 1 for run in runs)
+    if title_marked:
+        pos = 0
+        alignment: list[tuple[str, str]] = []
+        for original, word, count in zip(words, normalized, runs, strict=True):
+            chunk = word[:count]
+            if target[pos:pos + count] != chunk:
+                return AttackParse(shorthand, expansion, target, "".join(normalized),
+                                   False, pos, len(target), alignment,
+                                   f"{original!r} does not match the next {count} required character(s).")
+            alignment.append((original, target[pos:pos + count]))
+            pos += count
+        valid = pos == len(target)
+        return AttackParse(shorthand, expansion, target, "".join(normalized), valid,
+                           pos, len(target), alignment,
+                           None if valid else f"Expansion consumed {pos}/{len(target)} characters.")
 
-    valid = pos == len(target)
-    return AttackParse(shorthand, expansion, target, "".join(normalized_words),
-                       valid, pos, len(target), alignment,
-                       None if valid else f"Expansion consumed {pos}/{len(target)} characters.")
+    # Otherwise find every possible segmentation. Each word consumes a
+    # non-empty prefix, and those prefixes concatenate to the target.
+    solutions: list[list[tuple[str, str]]] = []
+
+    def search(index: int, pos: int, path: list[tuple[str, str]]) -> None:
+        if len(solutions) > 1:
+            return
+        if index == len(normalized):
+            if pos == len(target):
+                solutions.append(path.copy())
+            return
+        word = normalized[index]
+        max_take = min(len(word), len(target) - pos)
+        take = 0
+        while take < max_take and word[take] == target[pos + take]:
+            take += 1
+            search(index + 1, pos + take,
+                   path + [(words[index], target[pos:pos + take])])
+
+    search(0, 0, [])
+    if len(solutions) == 1:
+        alignment = solutions[0]
+        return AttackParse(shorthand, expansion, target, "".join(normalized), True,
+                           len(target), len(target), alignment)
+    if len(solutions) > 1:
+        return AttackParse(shorthand, expansion, target, "".join(normalized), False,
+                           len(target), len(target), error="Ambiguous alignment; capitalize the consumed prefix of each word.")
+    return AttackParse(shorthand, expansion, target, "".join(normalized), False,
+                       0, len(target), error="Words cannot consume the shorthand in order.")
 
 
 def parse_attack(content: str) -> AttackParse | None:
