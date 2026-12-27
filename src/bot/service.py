@@ -1,12 +1,9 @@
 """Per-channel Discord game coordination and debounced AI evaluation."""
 from __future__ import annotations
-
 import asyncio
 import logging
 from dataclasses import dataclass, field
-
 import discord
-
 from ..config import Settings
 from ..engine.acronym import parse_attack
 from ..engine.game import Match
@@ -28,6 +25,7 @@ class ChannelState:
     pending_attacks: dict[int, list[tuple[discord.Message, object]]] = field(default_factory=dict)
     notifications: dict[int, discord.Message] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    finish_notified: bool = False
 
 
 class ReasoningView(discord.ui.View):
@@ -66,7 +64,6 @@ class GameService:
                 state.history.append(message)
                 state.history = state.history[-self.settings.max_context_messages:]
             return
-
         state.history.append(message)
         state.history = state.history[-self.settings.max_context_messages:]
         parsed = parse_attack(message.content)
@@ -84,16 +81,16 @@ class GameService:
                     self.settings.next_turn_carry_multiplier,
                 )
                 state.pending_attacks.clear()
-            state.match.join(message.author.id, message.author.display_name,
-                             self.settings.default_elo)
+                state.finish_notified = False
+            player = state.match.join(message.author.id, message.author.display_name,
+                                      self.settings.default_elo)
+            try:
+                player.targeting = TargetMode(self.settings.default_targeting)
+            except ValueError:
+                player.targeting = TargetMode.RANDOM
             state.pending_attacks.setdefault(message.author.id, []).append((message, parsed))
-
-            alive_players = [p for p in state.match.players.values() if p.alive]
-            if len(alive_players) < 2:
-                # The opening attack is queued until a second distinct player joins.
+            if sum(p.alive for p in state.match.players.values()) < 2:
                 return
-            # Every pending player's messages are evaluated together. New messages
-            # from that player cancel/restart the task and are included in the batch.
             for player_id in tuple(state.pending_attacks):
                 self._restart_evaluation(message.channel, player_id, state)
 
@@ -117,50 +114,43 @@ class GameService:
                 return
             context_messages = list(state.history[-self.settings.max_context_messages:])
             context = self._context_text(context_messages)
-            previous = [
-                {"author": m.author.display_name, "content": m.content}
-                for m in context_messages if not m.author.bot
-            ]
-
-            # Complete all AI calls before mutating game state. Cancellation can
-            # therefore safely restart the whole batch without double-applying hits.
-            evaluated: list[tuple[discord.Message, object, Evaluation, object]] = []
+            previous = [{"author": m.author.display_name, "content": m.content}
+                        for m in context_messages if not m.author.bot]
+            evaluated = []
             for message, parsed in batch:
                 evaluation = await self.judge.evaluate(
                     context=context, author=message.author.display_name,
                     shorthand=parsed.shorthand, expansion=parsed.expansion,
-                    previous_messages=previous,
-                )
+                    previous_messages=previous)
                 breakdown = score_attack(
                     parsed.shorthand, parsed.expansion, evaluation,
-                    weights=self.settings.weights, base_damage=self.settings.base_damage,
-                )
+                    weights=self.settings.weights, base_damage=self.settings.base_damage)
                 evaluated.append((message, parsed, evaluation, breakdown))
 
             async with state.lock:
                 if state.revisions.get(user_id) != revision:
                     return
-                current_batch = state.pending_attacks.get(user_id, [])
-                if len(current_batch) != len(batch):
+                if len(state.pending_attacks.get(user_id, ())) != len(batch):
                     return
                 results = []
                 for message, parsed, evaluation, breakdown in evaluated:
                     if state.match is None or state.match.finished:
                         break
-                    results.append((message, parsed, state.match.apply_attack(
-                        user_id, breakdown, evaluation, self.settings.weights
-                    )))
+                    result = state.match.apply_attack(
+                        user_id, breakdown, evaluation, self.settings.weights)
+                    results.append((message, parsed, result))
                 state.pending_attacks.pop(user_id, None)
                 if results:
                     await self._notify(channel, results, state)
                     for message, parsed, result in results:
                         await self.store.record_attack(
                             channel_id=message.channel.id, attacker_id=user_id,
-                            target_id=result.target_id, message_id=message.id,
-                            shorthand=parsed.shorthand, expansion=parsed.expansion,
-                            damage=result.damage, evaluation=result.evaluation,
-                        )
-                if state.match and state.match.finished:
+                            username=message.author.display_name, target_id=result.target_id,
+                            message_id=message.id, shorthand=parsed.shorthand,
+                            expansion=parsed.expansion, damage=result.damage,
+                            evaluation=result.evaluation, combo_total=result.combo_total_damage)
+                if state.match and state.match.finished and not state.finish_notified:
+                    state.finish_notified = True
                     await self._finish(channel, state)
         except asyncio.CancelledError:
             return
@@ -169,30 +159,24 @@ class GameService:
             if state.match:
                 state.match.finished = True
             state.pending_attacks.clear()
-            await channel.send(
-                "Game ended: AI evaluation failed. Check the bot logs and local inference server."
-            )
+            await channel.send("Game ended: AI evaluation failed. Check the bot logs and local inference server.")
         finally:
             if state.revisions.get(user_id) == revision:
                 state.tasks.pop(user_id, None)
 
     def _context_text(self, messages: list[discord.Message]) -> str:
-        formatted = self.formatter.format_messages(messages)
-        # Conservative approximation for the configured token budget (~4 chars/token).
-        return formatted[-self.settings.history_tokens * 4:]
+        return self.formatter.format_messages(messages)[-self.settings.history_tokens * 4:]
 
     async def _invalid(self, message: discord.Message, reason: str) -> None:
-        embed = discord.Embed(title="Invalid reverse acronym", description=reason,
-                              color=discord.Color.red())
-        await message.channel.send(embed=embed)
+        await message.channel.send(embed=discord.Embed(
+            title="Invalid reverse acronym", description=reason, color=discord.Color.red()))
 
     async def _notify(self, channel: discord.abc.Messageable, results: list,
                       state: ChannelState) -> None:
-        last_message, parsed, result = results[-1]
+        _, parsed, result = results[-1]
         match = state.match
         attacker = match.players[result.attacker_id]
         target = match.players.get(result.target_id) if result.target_id else None
-        # The previous same-player notification is replaced, not accumulated in chat.
         previous = state.notifications.get(result.attacker_id)
         if previous:
             try:
@@ -200,37 +184,29 @@ class GameService:
             except discord.NotFound:
                 pass
             except discord.Forbidden:
-                log.warning("Cannot delete previous attack notification in channel %s",
-                            last_message.channel.id)
-
-        embed = discord.Embed(
-            title=f"{attacker.username} attacked!",
-            description=f"**{parsed.shorthand}** = {parsed.expansion}",
-            color=discord.Color.orange(),
-        )
-        embed.add_field(name="Damage this attack", value=f"**{result.damage:.2f}**", inline=True)
-        embed.add_field(name="Combo total", value=f"**{result.combo_total_damage:.2f}**", inline=True)
-        embed.add_field(name="Combo multiplier", value=f"**×{result.combo_multiplier:.2f}**", inline=True)
-        embed.add_field(name="Critical multiplier", value=f"**×{result.critical_multiplier:.2f}**", inline=True)
+                log.warning("Cannot delete previous attack notification in channel %s", channel.id)
+        embed = discord.Embed(title=f"{attacker.username} attacked!",
+                              description=f"**{parsed.shorthand}** = {parsed.expansion}",
+                              color=discord.Color.orange())
+        embed.add_field(name="Damage", value=f"**{result.combo_total_damage:.2f}**", inline=True)
+        embed.add_field(name="Combo", value=f"**×{result.combo_multiplier:.2f}**", inline=True)
+        embed.add_field(name="Turn bonus", value=f"**×{result.turn_bonus_multiplier:.2f}**", inline=True)
+        embed.add_field(name="Critical", value=f"**×{result.critical_multiplier:.2f}**", inline=True)
         if result.healing:
             embed.add_field(name="Healing", value=f"**+{result.healing:.2f} HP**", inline=True)
         if target:
             embed.add_field(name="Target", value=target.username, inline=True)
             embed.add_field(name="Target HP", value=f"**{target.hp:.2f} / {match.starting_hp:.0f}**", inline=True)
         if result.breakdown:
-            dimensions = ", ".join(
-                f"{key}: {value:.2f}" for key, value in result.breakdown.dimensions.items()
-            )
+            dimensions = ", ".join(f"{key}: {value:.2f}"
+                                   for key, value in result.breakdown.dimensions.items())
             embed.set_footer(text=dimensions[:2048])
         sent = await channel.send(embed=embed, view=ReasoningView(result.evaluation.reasoning))
         state.notifications[result.attacker_id] = sent
-
         for eliminated_id in result.eliminated:
-            eliminated = match.players[eliminated_id]
             await channel.send(embed=discord.Embed(
-                title=f"{eliminated.username} was eliminated!",
-                color=discord.Color.dark_red(),
-            ))
+                title=f"{match.players[eliminated_id].username} was eliminated!",
+                color=discord.Color.dark_red()))
 
     async def _finish(self, channel: discord.abc.Messageable, state: ChannelState) -> None:
         match = state.match
@@ -238,15 +214,12 @@ class GameService:
             return
         winner = next((p for p in match.players.values() if p.alive), None)
         placements = "\n".join(
-            f"{index}. {match.players[user_id].username}"
-            for index, user_id in enumerate(match.placements, 1)
-        )
+            f"{i}. {match.players[user_id].username}"
+            for i, user_id in enumerate(match.placements, 1))
         await channel.send(embed=discord.Embed(
             title=f"{winner.username} wins!" if winner else "Game over",
-            description=placements or "No placement data.",
-            color=discord.Color.gold(),
-        ))
-        await self.store.finish_match(match)
+            description=placements or "No placement data.", color=discord.Color.gold()))
+        await self.store.finish_match(match, self.settings.elo_k)
 
     async def set_targeting(self, channel_id: int, user_id: int, mode: TargetMode) -> None:
         state = self.state(channel_id)
