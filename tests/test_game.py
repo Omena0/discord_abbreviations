@@ -2,7 +2,7 @@ import aiosqlite
 import pytest
 
 from src.engine.game import Match
-from src.engine.models import Evaluation, SpecialEffect
+from src.engine.models import Evaluation, SpecialEffect, TargetMode
 from src.engine.scoring import DamageBreakdown
 from src.engine.store import GameStore
 
@@ -79,8 +79,9 @@ def test_biggest_turn_damage_tracks_actual_damage():
     match = Match(1)
     attacker = match.join(1, "attacker")
     target = match.join(2, "target")
+    match.join(3, "next target")
     target.hp = 5
-    attacker.targeting = __import__("src.engine.models", fromlist=["TargetMode"]).TargetMode.ELIMS
+    attacker.targeting = TargetMode.ELIMS
     breakdown = DamageBreakdown(10, .5, .5, 0, 10, {})
     evaluation = Evaluation(.5, .5, .5, .5)
 
