@@ -1,16 +1,16 @@
 """TETR.IO-inspired target selection: RANDOM, EVEN, ELIMS, PAYBACK."""
 from __future__ import annotations
-import random
+from random import Random
 from collections.abc import Sequence
 from .models import GamePlayer, TargetMode
 
 
 def choose_target(attacker: GamePlayer, players: Sequence[GamePlayer],
-                  rng: random.Random | None = None) -> GamePlayer | None:
+                  rng: Random | None = None) -> GamePlayer | None:
     candidates = [p for p in players if p.alive and p.user_id != attacker.user_id]
     if not candidates:
         return None
-    rng = rng or random
+    rng = rng if rng is not None else Random()
     mode = attacker.targeting
     if mode is TargetMode.PAYBACK:
         payback = [p for p in candidates if p.user_id == attacker.last_attacker_id]
