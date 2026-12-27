@@ -140,6 +140,9 @@ class Match:
 
         attacker.total_attacks += 1
         attacker.turn_damage += actual_damage
+        attacker.biggest_turn_damage = max(
+            attacker.biggest_turn_damage, attacker.turn_damage
+        )
         result = AttackResult(
             attacker_id=attacker_id, target_id=last_target_id,
             damage=actual_damage, healing=healing, combo_count=self.combo_count,
