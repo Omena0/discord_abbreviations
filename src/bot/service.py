@@ -82,12 +82,14 @@ class GameService:
                 )
                 state.pending_attacks.clear()
                 state.finish_notified = False
-            player = state.match.join(message.author.id, message.author.display_name,
-                                      self.settings.default_elo)
-            try:
-                player.targeting = TargetMode(self.settings.default_targeting)
-            except ValueError:
-                player.targeting = TargetMode.RANDOM
+            is_new_player = message.author.id not in state.match.players
+            elo = await self.store.get_elo(message.author.id, self.settings.default_elo)
+            player = state.match.join(message.author.id, message.author.display_name, elo)
+            if is_new_player:
+                try:
+                    player.targeting = TargetMode(self.settings.default_targeting)
+                except ValueError:
+                    player.targeting = TargetMode.RANDOM
             state.pending_attacks.setdefault(message.author.id, []).append((message, parsed))
             if sum(p.alive for p in state.match.players.values()) < 2:
                 return
@@ -112,10 +114,14 @@ class GameService:
             batch = list(state.pending_attacks.get(user_id, ()))
             if not batch:
                 return
+            batch_ids = {message.id for message, _ in batch}
             context_messages = list(state.history[-self.settings.max_context_messages:])
-            context = self._context_text(context_messages)
-            previous = [{"author": m.author.display_name, "content": m.content}
-                        for m in context_messages if not m.author.bot]
+            context = self._context_text([m for m in context_messages if m.id not in batch_ids])
+            previous = [
+                {"author": m.author.display_name, "content": m.content}
+                for m in context_messages
+                if not m.author.bot and m.author.id != user_id and m.id not in batch_ids
+            ]
             evaluated = []
             for message, parsed in batch:
                 evaluation = await self.judge.evaluate(
