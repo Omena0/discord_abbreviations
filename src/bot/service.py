@@ -159,10 +159,13 @@ class GameService:
             # never leave half a combo applied.
             evaluated = []
             for message, parsed in batch:
-                evaluation = await self.judge.evaluate(
-                    context=context, author=message.author.display_name,
-                    shorthand=parsed.shorthand, expansion=parsed.expansion,
-                    previous_messages=previous)
+                evaluation = await asyncio.wait_for(
+                    self.judge.evaluate(
+                        context=context, author=message.author.display_name,
+                        shorthand=parsed.shorthand, expansion=parsed.expansion,
+                        previous_messages=previous),
+                    timeout=self.settings.max_pending_evaluation_seconds,
+                )
                 breakdown = score_attack(
                     parsed.shorthand, parsed.expansion, evaluation,
                     weights=self.settings.weights, base_damage=self.settings.base_damage)
