@@ -1,5 +1,7 @@
 # Discord Abbreviations
 
+[![Tests](https://github.com/Omena0/discord_abbreviations/actions/workflows/tests.yml/badge.svg)](https://github.com/Omena0/discord_abbreviations/actions/workflows/tests.yml)
+
 A free-for-all Discord game in which messages of the form `shorthand = expansion` become attacks. The repository is split into reusable formatter, engine, and Discord bot modules.
 
 ## Run
