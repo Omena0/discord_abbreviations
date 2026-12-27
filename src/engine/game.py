@@ -78,6 +78,7 @@ class Match:
             self.combo_notification_damage = 0.0
             self.combo_turn_bonus = attacker.next_turn_multiplier
             attacker.next_turn_multiplier = 1.0
+            attacker.turn_damage = 0.0
 
         self.combo_count += 1
         combo_multiplier = 1.0 + self.combo_step * (self.combo_count - 1)
