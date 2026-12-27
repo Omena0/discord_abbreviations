@@ -1,8 +1,12 @@
 """SQLite persistence for active matches and cross-match player statistics."""
 from __future__ import annotations
+
 import json
 from pathlib import Path
+
 import aiosqlite
+
+from .models import Evaluation
 
 
 class GameStore:
@@ -44,11 +48,83 @@ class GameStore:
             """)
             await db.commit()
 
+    async def record_attack(self, *, channel_id: int, attacker_id: int,
+                            target_id: int | None, message_id: int,
+                            shorthand: str, expansion: str, damage: float,
+                            evaluation: Evaluation) -> None:
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute(
+                "SELECT id FROM matches WHERE channel_id=? AND active=1 ORDER BY id DESC LIMIT 1",
+                (channel_id,),
+            )
+            row = await cur.fetchone()
+            if row:
+                match_id = row[0]
+            else:
+                cur = await db.execute(
+                    "INSERT INTO matches(channel_id) VALUES(?)", (channel_id,)
+                )
+                match_id = cur.lastrowid
+            await db.execute(
+                """INSERT INTO attacks(match_id,channel_id,attacker_id,target_id,message_id,
+                   shorthand,expansion,damage,evaluation_json) VALUES(?,?,?,?,?,?,?,?,?)""",
+                (match_id, channel_id, attacker_id, target_id, message_id, shorthand,
+                 expansion, damage, json.dumps({
+                     **evaluation.scores, "effect": evaluation.effect.value,
+                     "reverse_coverage": evaluation.reverse_coverage,
+                 })),
+            )
+            await db.execute(
+                """INSERT INTO player_stats(user_id,username,damage,attacks)
+                   VALUES(?,(SELECT username FROM match_players WHERE match_id=? AND user_id=?),?,1)
+                   ON CONFLICT(user_id) DO UPDATE SET
+                   damage=damage+excluded.damage, attacks=attacks+1""",
+                (attacker_id, match_id, attacker_id, damage),
+            )
+            await db.commit()
+
+    async def finish_match(self, match) -> None:
+        winner = next((p for p in match.players.values() if p.alive), None)
+        placements = match.placements
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute(
+                "SELECT id FROM matches WHERE channel_id=? AND active=1 ORDER BY id DESC LIMIT 1",
+                (match.channel_id,),
+            )
+            row = await cur.fetchone()
+            if row:
+                match_id = row[0]
+            else:
+                cur = await db.execute(
+                    "INSERT INTO matches(channel_id) VALUES(?)", (match.channel_id,)
+                )
+                match_id = cur.lastrowid
+            await db.execute(
+                "UPDATE matches SET active=0,ended_at=CURRENT_TIMESTAMP,winner_id=?,placements_json=? WHERE id=?",
+                (winner.user_id if winner else None, json.dumps(placements), match_id),
+            )
+            for player in match.players.values():
+                await db.execute(
+                    """INSERT INTO player_stats(user_id,username,eliminations,damage,attacks,victories,biggest_turn)
+                       VALUES(?,?,?,?,?,?,?)
+                       ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,
+                       eliminations=MAX(eliminations,excluded.eliminations),
+                       biggest_turn=MAX(biggest_turn,excluded.biggest_turn),
+                       victories=victories+excluded.victories""",
+                    (player.user_id, player.username, player.kills, 0, 0,
+                     int(winner is not None and player.user_id == winner.user_id),
+                     player.turn_damage),
+                )
+            await db.commit()
+
     async def leaderboard(self, metric: str, limit: int = 10) -> list[dict]:
         allowed = {"elo", "eliminations", "damage", "attacks", "victories", "biggest_turn"}
         if metric not in allowed:
             raise ValueError("Unsupported leaderboard metric.")
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
-            cur = await db.execute(f"SELECT user_id,username,{metric} AS value FROM player_stats ORDER BY value DESC LIMIT ?", (limit,))
+            cur = await db.execute(
+                f"SELECT user_id,username,{metric} AS value FROM player_stats ORDER BY value DESC LIMIT ?",
+                (limit,),
+            )
             return [dict(row) for row in await cur.fetchall()]
