@@ -55,11 +55,15 @@ class Match:
 
     @staticmethod
     def _critical_multiplier(evaluation: Evaluation) -> float:
-        if evaluation.effect in {SpecialEffect.BRUTAL, SpecialEffect.REVERSE_CRIT}:
-            return 1.5
-        if evaluation.effect is SpecialEffect.PARTIAL_REVERSE_CRIT:
-            return 1.1
-        return 1.0
+        effects = evaluation.active_effects
+        multiplier = 1.0
+        if SpecialEffect.BRUTAL in effects:
+            multiplier *= 1.5
+        if SpecialEffect.REVERSE_CRIT in effects:
+            multiplier *= 1.5
+        if SpecialEffect.PARTIAL_REVERSE_CRIT in effects:
+            multiplier *= 1.1
+        return multiplier
 
     def apply_attack(self, attacker_id: int, breakdown: DamageBreakdown,
                      evaluation: Evaluation, weights: dict[str, float]) -> AttackResult:
@@ -85,7 +89,7 @@ class Match:
         critical_multiplier = self._critical_multiplier(evaluation)
         attack_power = breakdown.raw_damage * critical_multiplier * self.combo_turn_bonus
         healing = 0.0
-        if evaluation.effect is SpecialEffect.SELF_GLAZE:
+        if SpecialEffect.SELF_GLAZE in evaluation.active_effects:
             potential_heal = attack_power * evaluation.self_heal_fraction
             healing = min(max(0.0, self.starting_hp - attacker.hp), potential_heal)
             attacker.hp += healing
