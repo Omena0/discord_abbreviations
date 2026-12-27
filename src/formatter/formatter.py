@@ -12,10 +12,17 @@ from .config import FormatterConfig, FormatterPreset
 
 
 class MentionContext(Protocol):
-    guild: discord.Guild | None
-    mentions: Sequence[discord.Member | discord.User]
-    role_mentions: Sequence[discord.Role]
-    channel_mentions: Sequence[discord.abc.GuildChannel]
+    @property
+    def guild(self) -> discord.Guild | None: ...
+
+    @property
+    def mentions(self) -> Sequence[discord.User | discord.Member]: ...
+
+    @property
+    def role_mentions(self) -> Sequence[discord.Role]: ...
+
+    @property
+    def channel_mentions(self) -> Sequence[discord.abc.GuildChannel]: ...
 
 
 class DiscordMessageFormatter:
@@ -166,9 +173,12 @@ class DiscordMessageFormatter:
                     lines.append(self._indent(embed.url))
                 if cfg.embeds.fields:
                     for embed_field in embed.fields:
-                        field_name = self._normalize_text(embed_field.name, message)
-                        field_value = self._normalize_text(embed_field.value, message)
-                        lines.append(self._indent(f"{field_name}: {field_value}"))
+                        field_name = embed_field.name
+                        field_value = embed_field.value
+                        if field_name is not None and field_value is not None:
+                            normalized_name = self._normalize_text(field_name, message)
+                            normalized_value = self._normalize_text(field_value, message)
+                            lines.append(self._indent(f"{normalized_name}: {normalized_value}"))
                 if cfg.embeds.footer and embed.footer.text:
                     footer = self._normalize_text(embed.footer.text, message)
                     lines.append(self._indent(f"Footer: {footer}"))
