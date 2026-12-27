@@ -2,6 +2,7 @@
 from __future__ import annotations
 import logging
 import discord
+from discord import Interaction
 from discord import app_commands
 from ..config import Settings
 from ..engine.models import TargetMode
@@ -11,7 +12,7 @@ log = logging.getLogger(__name__)
 
 
 class AbbreviationBot(discord.Client):
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings) -> None:
         intents = discord.Intents.default()
         intents.message_content = True
         intents.members = True
@@ -37,7 +38,7 @@ class AbbreviationBot(discord.Client):
         await super().close()
 
 
-def _is_admin(interaction: discord.Interaction, settings: Settings) -> bool:
+def _is_admin(interaction: Interaction, settings: Settings) -> bool:
     permissions = getattr(interaction.user, "guild_permissions", None)
     return interaction.user.id in settings.admin_user_ids or bool(
         permissions and (permissions.manage_guild or permissions.administrator)
@@ -48,7 +49,7 @@ def register_commands(bot: AbbreviationBot) -> None:
     game = app_commands.Group(name="game", description="Current channel game.")
 
     @game.command(name="stats", description="Show current match statistics.")
-    async def game_stats(interaction: discord.Interaction):
+    async def game_stats(interaction: Interaction) -> None:
         state = bot.service.channels.get(interaction.channel_id)
         match = state.match if state else None
         if not match:
@@ -65,7 +66,7 @@ def register_commands(bot: AbbreviationBot) -> None:
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @game.command(name="players", description="Show all players and their HP.")
-    async def game_players(interaction: discord.Interaction):
+    async def game_players(interaction: Interaction) -> None:
         state = bot.service.channels.get(interaction.channel_id)
         match = state.match if state else None
         if not match:
@@ -79,7 +80,7 @@ def register_commands(bot: AbbreviationBot) -> None:
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     @game.command(name="leaderboard", description="Show the current match leaderboard.")
-    async def game_leaderboard(interaction: discord.Interaction):
+    async def game_leaderboard(interaction: Interaction) -> None:
         state = bot.service.channels.get(interaction.channel_id)
         match = state.match if state else None
         if not match:
@@ -91,10 +92,10 @@ def register_commands(bot: AbbreviationBot) -> None:
         lines = [f"{i}. **{discord.utils.escape_markdown(p.username)}** — "
                  f"{p.kills} KOs · {p.damage_dealt:.1f} damage · {p.hp:.1f} HP"
                  for i, p in enumerate(ranked, 1)]
-        await interaction.response.send_message("\\n".join(lines), ephemeral=True)
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     @game.command(name="placements", description="Show elimination order for this match.")
-    async def game_placements(interaction: discord.Interaction):
+    async def game_placements(interaction: Interaction) -> None:
         state = bot.service.channels.get(interaction.channel_id)
         match = state.match if state else None
         if not match:
@@ -116,7 +117,7 @@ def register_commands(bot: AbbreviationBot) -> None:
         app_commands.Choice(name="Victories", value="victories"),
         app_commands.Choice(name="Biggest combo turn", value="biggest_turn"),
     ])
-    async def leaderboard(interaction: discord.Interaction, metric: str = "elo"):
+    async def leaderboard(interaction: Interaction, metric: str = "elo") -> None:
         rows = await bot.service.store.leaderboard(metric)
         lines = [f"{i}. <@{row['user_id']}> — {row['value']:.2f}"
                  for i, row in enumerate(rows, 1)]
@@ -130,7 +131,7 @@ def register_commands(bot: AbbreviationBot) -> None:
         app_commands.Choice(name="Elims (lowest HP)", value="ELIMS"),
         app_commands.Choice(name="Payback (last attacker)", value="PAYBACK"),
     ])
-    async def target(interaction: discord.Interaction, mode: str):
+    async def target(interaction: Interaction, mode: str) -> None:
         try:
             await bot.service.set_targeting(interaction.channel_id, interaction.user.id,
                                              TargetMode(mode))
@@ -143,7 +144,7 @@ def register_commands(bot: AbbreviationBot) -> None:
     admin = app_commands.Group(name="admin", description="Game administration.")
 
     @admin.command(name="reset", description="Reset the current channel's game.")
-    async def admin_reset(interaction: discord.Interaction):
+    async def admin_reset(interaction: Interaction) -> None:
         if not _is_admin(interaction, bot.settings):
             await interaction.response.send_message("Administrator permission required.", ephemeral=True)
             return
@@ -159,7 +160,7 @@ def register_commands(bot: AbbreviationBot) -> None:
         await interaction.response.send_message("Channel game reset.", ephemeral=True)
 
     @admin.command(name="status", description="Show bot and local AI configuration.")
-    async def admin_status(interaction: discord.Interaction):
+    async def admin_status(interaction: Interaction) -> None:
         if not _is_admin(interaction, bot.settings):
             await interaction.response.send_message("Administrator permission required.", ephemeral=True)
             return
