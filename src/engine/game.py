@@ -1,7 +1,7 @@
 """Match rules and cumulative combo damage resolution."""
 from __future__ import annotations
 from dataclasses import dataclass, field
-from .models import Evaluation, GamePlayer, SpecialEffect
+from .models import Evaluation, GamePlayer, SpecialEffect, TargetMode
 from .scoring import DamageBreakdown
 from .targeting import choose_target
 
@@ -23,7 +23,7 @@ class AttackResult:
 
 
 class Match:
-    def __init__(self, channel_id: int, starting_hp: float = 250,
+    def __init__(self, channel_id: int, starting_hp: float = 250.0,
                  combo_step: float = 0.1, overkill_multiplier: float = 1.5,
                  carry_multiplier: float = 1.1):
         self.channel_id = channel_id
@@ -41,7 +41,7 @@ class Match:
         self.placements: list[int] = []
         self.finished = False
 
-    def join(self, user_id: int, username: str, elo: float = 1000) -> GamePlayer:
+    def join(self, user_id: int, username: str, elo: float = 1000.0) -> GamePlayer:
         player = self.players.get(user_id)
         if player:
             player.username = username
@@ -50,7 +50,7 @@ class Match:
         self.players[user_id] = player
         return player
 
-    def set_targeting(self, user_id: int, mode) -> None:
+    def set_targeting(self, user_id: int, mode: TargetMode) -> None:
         self.players[user_id].targeting = mode
 
     @staticmethod
@@ -66,7 +66,7 @@ class Match:
         return multiplier
 
     def apply_attack(self, attacker_id: int, breakdown: DamageBreakdown,
-                     evaluation: Evaluation, weights: dict[str, float]) -> AttackResult:
+                     evaluation: Evaluation, weights: dict[str, float] | None = None) -> AttackResult:
         """Apply incremental damage while basing combo bonus on cumulative damage."""
         if self.finished:
             raise RuntimeError("Match has ended.")
