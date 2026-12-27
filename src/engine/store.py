@@ -48,23 +48,23 @@ class GameStore:
             """)
             await db.commit()
 
-    async def record_attack(self, *, channel_id: int, attacker_id: int,
-                            target_id: int | None, message_id: int,
-                            shorthand: str, expansion: str, damage: float,
-                            evaluation: Evaluation) -> None:
+    async def _active_match_id(self, db: aiosqlite.Connection, channel_id: int) -> int:
+        cur = await db.execute(
+            "SELECT id FROM matches WHERE channel_id=? AND active=1 ORDER BY id DESC LIMIT 1",
+            (channel_id,),
+        )
+        row = await cur.fetchone()
+        if row:
+            return int(row[0])
+        cur = await db.execute("INSERT INTO matches(channel_id) VALUES(?)", (channel_id,))
+        return int(cur.lastrowid)
+
+    async def record_attack(self, *, channel_id: int, attacker_id: int, username: str,
+                            target_id: int | None, message_id: int, shorthand: str,
+                            expansion: str, damage: float, evaluation: Evaluation,
+                            combo_total: float = 0.0) -> None:
         async with aiosqlite.connect(self.path) as db:
-            cur = await db.execute(
-                "SELECT id FROM matches WHERE channel_id=? AND active=1 ORDER BY id DESC LIMIT 1",
-                (channel_id,),
-            )
-            row = await cur.fetchone()
-            if row:
-                match_id = row[0]
-            else:
-                cur = await db.execute(
-                    "INSERT INTO matches(channel_id) VALUES(?)", (channel_id,)
-                )
-                match_id = cur.lastrowid
+            match_id = await self._active_match_id(db, channel_id)
             await db.execute(
                 """INSERT INTO attacks(match_id,channel_id,attacker_id,target_id,message_id,
                    shorthand,expansion,damage,evaluation_json) VALUES(?,?,?,?,?,?,?,?,?)""",
@@ -75,46 +75,51 @@ class GameStore:
                  })),
             )
             await db.execute(
-                """INSERT INTO player_stats(user_id,username,damage,attacks)
-                   VALUES(?,(SELECT username FROM match_players WHERE match_id=? AND user_id=?),?,1)
-                   ON CONFLICT(user_id) DO UPDATE SET
-                   damage=damage+excluded.damage, attacks=attacks+1""",
-                (attacker_id, match_id, attacker_id, damage),
+                """INSERT INTO player_stats(user_id,username,damage,attacks,biggest_turn)
+                   VALUES(?,?,?,?,?)
+                   ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,
+                   damage=damage+excluded.damage, attacks=attacks+1,
+                   biggest_turn=MAX(biggest_turn,excluded.biggest_turn)""",
+                (attacker_id, username, damage, 1, combo_total),
             )
             await db.commit()
 
-    async def finish_match(self, match) -> None:
+    async def finish_match(self, match, elo_k: float = 32.0) -> None:
         winner = next((p for p in match.players.values() if p.alive), None)
         placements = match.placements
         async with aiosqlite.connect(self.path) as db:
-            cur = await db.execute(
-                "SELECT id FROM matches WHERE channel_id=? AND active=1 ORDER BY id DESC LIMIT 1",
-                (match.channel_id,),
-            )
-            row = await cur.fetchone()
-            if row:
-                match_id = row[0]
-            else:
-                cur = await db.execute(
-                    "INSERT INTO matches(channel_id) VALUES(?)", (match.channel_id,)
-                )
-                match_id = cur.lastrowid
+            match_id = await self._active_match_id(db, match.channel_id)
             await db.execute(
-                "UPDATE matches SET active=0,ended_at=CURRENT_TIMESTAMP,winner_id=?,placements_json=? WHERE id=?",
+                """UPDATE matches SET active=0,ended_at=CURRENT_TIMESTAMP,winner_id=?,
+                   placements_json=? WHERE id=?""",
                 (winner.user_id if winner else None, json.dumps(placements), match_id),
             )
+            # Ensure all participants have a global row before applying match deltas.
             for player in match.players.values():
                 await db.execute(
-                    """INSERT INTO player_stats(user_id,username,eliminations,damage,attacks,victories,biggest_turn)
-                       VALUES(?,?,?,?,?,?,?)
-                       ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,
-                       eliminations=MAX(eliminations,excluded.eliminations),
-                       biggest_turn=MAX(biggest_turn,excluded.biggest_turn),
-                       victories=victories+excluded.victories""",
-                    (player.user_id, player.username, player.kills, 0, 0,
-                     int(winner is not None and player.user_id == winner.user_id),
-                     player.turn_damage),
+                    "INSERT INTO player_stats(user_id,username) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username",
+                    (player.user_id, player.username),
                 )
+            # Pairwise Elo update: winner gains against each eliminated player.
+            if winner:
+                for opponent in match.players.values():
+                    if opponent.user_id == winner.user_id:
+                        continue
+                    expected = 1.0 / (1.0 + 10 ** ((opponent.elo - winner.elo) / 400.0))
+                    delta = elo_k * (1.0 - expected)
+                    await db.execute("UPDATE player_stats SET elo=elo+? WHERE user_id=?",
+                                     (delta, winner.user_id))
+                    await db.execute("UPDATE player_stats SET elo=elo-? WHERE user_id=?",
+                                     (delta, opponent.user_id))
+            for player in match.players.values():
+                await db.execute(
+                    """UPDATE player_stats SET eliminations=eliminations+?,
+                       biggest_turn=MAX(biggest_turn,?) WHERE user_id=?""",
+                    (player.kills, player.turn_damage, player.user_id),
+                )
+            if winner:
+                await db.execute("UPDATE player_stats SET victories=victories+1 WHERE user_id=?",
+                                 (winner.user_id,))
             await db.commit()
 
     async def leaderboard(self, metric: str, limit: int = 10) -> list[dict]:
