@@ -70,7 +70,8 @@ class GameStore:
                    shorthand,expansion,damage,evaluation_json) VALUES(?,?,?,?,?,?,?,?,?)""",
                 (match_id, channel_id, attacker_id, target_id, message_id, shorthand,
                  expansion, damage, json.dumps({
-                     **evaluation.scores, "effect": evaluation.effect.value,
+                     **evaluation.scores,
+                     "effects": [effect.value for effect in evaluation.active_effects],
                      "reverse_coverage": evaluation.reverse_coverage,
                  })),
             )
@@ -99,6 +100,16 @@ class GameStore:
                 await db.execute(
                     "INSERT INTO player_stats(user_id,username) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username",
                     (player.user_id, player.username),
+                )
+                await db.execute(
+                    """INSERT OR REPLACE INTO match_players(
+                       match_id,user_id,username,hp,alive,kills,damage_dealt,damage_received,
+                       attacks,elo,targeting,last_attacker_id)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (match_id, player.user_id, player.username, player.hp, int(player.alive),
+                     player.kills, player.damage_dealt, player.damage_received,
+                     player.total_attacks, player.elo, player.targeting.value,
+                     player.last_attacker_id),
                 )
             # Pairwise Elo update: winner gains against each eliminated player.
             if winner:
