@@ -1,8 +1,10 @@
-"""Match orchestration and damage application."""
+"""Match rules and cumulative combo damage resolution."""
 from __future__ import annotations
+
 from dataclasses import dataclass, field
-from .models import Evaluation, GamePlayer, SpecialEffect, TargetMode
-from .scoring import DamageBreakdown, score_attack
+
+from .models import Evaluation, GamePlayer, SpecialEffect
+from .scoring import DamageBreakdown
 from .targeting import choose_target
 
 
@@ -15,6 +17,7 @@ class AttackResult:
     combo_count: int
     combo_multiplier: float
     critical_multiplier: float
+    combo_total_damage: float = 0.0
     eliminated: list[int] = field(default_factory=list)
     breakdown: DamageBreakdown | None = None
     evaluation: Evaluation | None = None
@@ -32,88 +35,113 @@ class Match:
         self.players: dict[int, GamePlayer] = {}
         self.combo_owner: int | None = None
         self.combo_count = 0
-        self.pending_damage: dict[int, float] = {}
+        self.combo_base_damage = 0.0
+        self.combo_applied_damage = 0.0
+        self.combo_notification_damage = 0.0
         self.placements: list[int] = []
         self.finished = False
 
-    def join(self, user_id: int, username: str, elo: float = 1000,
-             targeting: TargetMode = TargetMode.RANDOM) -> GamePlayer:
+    def join(self, user_id: int, username: str, elo: float = 1000) -> GamePlayer:
         player = self.players.get(user_id)
         if player:
             player.username = username
             return player
-        player = GamePlayer(user_id, username, self.starting_hp, elo=elo, targeting=targeting)
+        player = GamePlayer(user_id, username, self.starting_hp, elo=elo)
         self.players[user_id] = player
         return player
 
-    def set_targeting(self, user_id: int, mode: TargetMode) -> None:
+    def set_targeting(self, user_id: int, mode) -> None:
         self.players[user_id].targeting = mode
+
+    @staticmethod
+    def _critical_multiplier(evaluation: Evaluation) -> float:
+        if evaluation.effect in {SpecialEffect.BRUTAL, SpecialEffect.REVERSE_CRIT}:
+            return 1.5
+        if evaluation.effect is SpecialEffect.PARTIAL_REVERSE_CRIT:
+            return 1.1
+        return 1.0
 
     def apply_attack(self, attacker_id: int, breakdown: DamageBreakdown,
                      evaluation: Evaluation, weights: dict[str, float]) -> AttackResult:
+        """Apply one attack while calculating combo bonus on cumulative combo damage.
+
+        The incremental damage is the difference between the new cumulative
+        combo total and the previously applied total, not base_damage * combo.
+        """
         if self.finished:
             raise RuntimeError("Match has ended.")
         attacker = self.players[attacker_id]
         if not attacker.alive:
             raise RuntimeError("Eliminated players cannot attack.")
-        if self.combo_owner == attacker_id:
-            self.combo_count += 1
-        else:
-            self.combo_owner, self.combo_count = attacker_id, 1
+
+        if self.combo_owner != attacker_id:
+            self.combo_owner = attacker_id
+            self.combo_count = 0
+            self.combo_base_damage = 0.0
+            self.combo_applied_damage = 0.0
+            self.combo_notification_damage = 0.0
+
+        self.combo_count += 1
         combo_multiplier = 1.0 + self.combo_step * (self.combo_count - 1)
-        raw = breakdown.raw_damage
-        # Combo is applied to this attack's contribution; bot coalesces same-turn
-        # pending notifications and reports the aggregate combo total.
-        damage = raw * combo_multiplier
-        critical_multiplier = 1.0
-        if evaluation.effect is SpecialEffect.BRUTAL:
-            critical_multiplier = 1.5
-        elif evaluation.effect is SpecialEffect.PARTIAL_REVERSE_CRIT:
-            critical_multiplier = 1.1
-        elif evaluation.effect is SpecialEffect.REVERSE_CRIT:
-            critical_multiplier = 1.5
-        damage *= critical_multiplier
+        critical_multiplier = self._critical_multiplier(evaluation)
+        attack_power = breakdown.raw_damage * critical_multiplier
         healing = 0.0
         if evaluation.effect is SpecialEffect.SELF_GLAZE:
-            healing = min(self.starting_hp - attacker.hp, damage * evaluation.self_heal_fraction)
+            potential_heal = attack_power * evaluation.self_heal_fraction
+            healing = min(max(0.0, self.starting_hp - attacker.hp), potential_heal)
             attacker.hp += healing
-            damage -= healing
+            attack_power -= healing
+
+        self.combo_base_damage += attack_power
+        cumulative = self.combo_base_damage * combo_multiplier
+        incremental = max(0.0, cumulative - self.combo_applied_damage)
+        self.combo_applied_damage = cumulative
+        self.combo_notification_damage = cumulative
 
         target = choose_target(attacker, list(self.players.values()))
         eliminated: list[int] = []
         actual_damage = 0.0
-        if target and damage > 0:
-            target.last_attacker_id = attacker_id
-            remaining = damage
+        if target and incremental > 0:
+            remaining = incremental
             carry_factor = self.overkill_multiplier
-            while target and remaining > 0:
+            while target is not None and remaining > 0:
+                target.last_attacker_id = attacker_id
                 dealt = min(target.hp, remaining)
-                target.hp -= dealt
+                target.hp = max(0.0, target.hp - dealt)
                 target.damage_received += dealt
                 attacker.damage_dealt += dealt
                 actual_damage += dealt
                 remaining -= dealt
-                if target.hp <= 0:
-                    target.alive = False
-                    eliminated.append(target.user_id)
-                    attacker.kills += 1
-                    self.placements.insert(0, target.user_id)
-                    candidates = [p for p in self.players.values() if p.alive and p.user_id != attacker_id]
-                    if not candidates:
-                        target = None
-                        break
-                    target = choose_target(attacker, candidates)
-                    remaining *= carry_factor
-                    carry_factor = 1.0  # 1.5x applies once, never recursively.
-                    if target:
-                        target.last_attacker_id = attacker_id
-                else:
+                if target.hp > 0:
                     break
+                target.alive = False
+                eliminated.append(target.user_id)
+                attacker.kills += 1
+                self.placements.insert(0, target.user_id)
+                candidates = [p for p in self.players.values()
+                              if p.alive and p.user_id != attacker_id]
+                if not candidates:
+                    target = None
+                    break
+                target = choose_target(attacker, candidates)
+                remaining *= carry_factor
+                carry_factor = 1.0
+
         attacker.total_attacks += 1
         attacker.turn_damage += actual_damage
-        result = AttackResult(attacker_id, target.user_id if target else None, actual_damage,
-                              healing, self.combo_count, combo_multiplier,
-                              critical_multiplier, eliminated, breakdown, evaluation)
+        result = AttackResult(
+            attacker_id=attacker_id,
+            target_id=target.user_id if target else None,
+            damage=actual_damage,
+            healing=healing,
+            combo_count=self.combo_count,
+            combo_multiplier=combo_multiplier,
+            critical_multiplier=critical_multiplier,
+            combo_total_damage=self.combo_notification_damage,
+            eliminated=eliminated,
+            breakdown=breakdown,
+            evaluation=evaluation,
+        )
         alive = [p for p in self.players.values() if p.alive]
         if len(alive) <= 1 and len(self.players) >= 2:
             self.finished = True
