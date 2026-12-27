@@ -2,8 +2,7 @@
 from __future__ import annotations
 import logging
 import discord
-from discord import Interaction
-from discord import app_commands
+from discord import Interaction, app_commands
 from ..config import Settings
 from ..engine.models import TargetMode
 from .service import GameService
@@ -156,6 +155,7 @@ def register_commands(bot: AbbreviationBot) -> None:
             state.pending_attacks.clear()
             state.match = None
             state.notifications.clear()
+            state.current_attacker_id = None
             state.finish_notified = False
         await interaction.response.send_message("Channel game reset.", ephemeral=True)
 
