@@ -3,9 +3,12 @@ name: Docs
 on:
   push:
     branches: ["main"]
+    paths-ignore:
+      - "docs/site/**"
   workflow_dispatch:
 
 permissions:
+  contents: write
   pages: write
   id-token: write
 
@@ -23,3 +26,12 @@ jobs:
           fetch-depth: 0
       - name: Build and Deploy fr-docs Site
         uses: Omena0/fr-docs@main
+      - name: Commit generated site for documentation versioning
+        run: |
+          git add docs/site
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "docs: update generated site"
+            git push
+          fi
