@@ -102,12 +102,14 @@ class Match:
         self.combo_notification_damage = cumulative
 
         target = choose_target(attacker, list(self.players.values()))
+        last_target_id: int | None = None
         eliminated: list[int] = []
         actual_damage = 0.0
         if target and incremental > 0:
             remaining = incremental
             carry_factor = self.overkill_multiplier
             while target is not None and remaining > 0:
+                last_target_id = target.user_id
                 target.last_attacker_id = attacker_id
                 dealt = min(target.hp, remaining)
                 target.hp = max(0.0, target.hp - dealt)
@@ -128,6 +130,9 @@ class Match:
                     break
                 # Excess damage transfers once at 1.5x; a successful carry
                 # also grants the attacker 1.1x on their next combo/turn.
+                if remaining <= 0:
+                    target = None
+                    break
                 remaining *= carry_factor
                 attacker.next_turn_multiplier = self.carry_multiplier
                 carry_factor = 1.0
@@ -136,7 +141,7 @@ class Match:
         attacker.total_attacks += 1
         attacker.turn_damage += actual_damage
         result = AttackResult(
-            attacker_id=attacker_id, target_id=target.user_id if target else None,
+            attacker_id=attacker_id, target_id=last_target_id,
             damage=actual_damage, healing=healing, combo_count=self.combo_count,
             combo_multiplier=combo_multiplier, critical_multiplier=critical_multiplier,
             combo_total_damage=self.combo_notification_damage,
