@@ -16,6 +16,7 @@ def test_normal_initials_can_be_uniquely_inferred():
 def test_ambiguous_alignment_is_rejected():
     result = validate_expansion("OOO", "oo oo")
     assert not result.valid
+    assert result.error is not None
     assert "Ambiguous" in result.error
 
 
