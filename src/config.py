@@ -23,7 +23,6 @@ def _float(name: str, default: float) -> float:
 class Settings:
     discord_token: str
     channel_ids: tuple[int, ...]
-    ignore_bots: bool
     include_bots_in_context: bool
     history_tokens: int
     ai_base_url: str
@@ -59,7 +58,6 @@ class Settings:
         return cls(
             discord_token=os.getenv("DISCORD_TOKEN", ""),
             channel_ids=channels,
-            ignore_bots=_bool("IGNORE_BOTS", True),
             include_bots_in_context=_bool("INCLUDE_BOTS_IN_CONTEXT", True),
             history_tokens=_int("HISTORY_TOKENS", 300),
             ai_base_url=os.getenv("AI_BASE_URL", f"http://{ai_host}:{ai_port}/v1"),
