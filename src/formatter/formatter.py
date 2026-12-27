@@ -2,13 +2,20 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Sequence
+from typing import Any, Protocol, Sequence
 
 import emoji
 
 import discord
 
 from .config import FormatterConfig, FormatterPreset
+
+
+class MentionContext(Protocol):
+    guild: discord.Guild | None
+    mentions: Sequence[discord.Member | discord.User]
+    role_mentions: Sequence[discord.Role]
+    channel_mentions: Sequence[discord.abc.GuildChannel]
 
 
 class DiscordMessageFormatter:
@@ -27,7 +34,7 @@ class DiscordMessageFormatter:
         return str(getattr(obj, "display_name", None) or getattr(obj, "name", None)
                    or getattr(obj, "global_name", None) or fallback)
 
-    def _decode_mentions(self, text: str, message: discord.Message) -> str:
+    def _decode_mentions(self, text: str, message: MentionContext) -> str:
         cfg = self.config.mentions
         if not cfg.enabled:
             return text
@@ -81,7 +88,7 @@ class DiscordMessageFormatter:
             text = emoji.demojize(text, language="en")
         return text
 
-    def _normalize_text(self, text: str, message: discord.Message) -> str:
+    def _normalize_text(self, text: str, message: MentionContext) -> str:
         """Resolve Discord-specific markup in any user-authored text field."""
         return self._decode_emojis(self._decode_mentions(text, message))
 
@@ -149,10 +156,12 @@ class DiscordMessageFormatter:
 
         if cfg.embeds.enabled:
             for embed in message.embeds:
-                if cfg.embeds.title and embed.title:
-                    lines.append(f"Embed: {self._normalize_text(embed.title, message)}")
-                if cfg.embeds.description and embed.description:
-                    lines.append(self._indent(self._normalize_text(embed.description, message)))
+                title = embed.title
+                description = embed.description
+                if cfg.embeds.title and title:
+                    lines.append(f"Embed: {self._normalize_text(title, message)}")
+                if cfg.embeds.description and description:
+                    lines.append(self._indent(self._normalize_text(description, message)))
                 if cfg.embeds.url and embed.url:
                     lines.append(self._indent(embed.url))
                 if cfg.embeds.fields:
