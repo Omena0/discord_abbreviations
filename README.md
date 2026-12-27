@@ -6,17 +6,17 @@ A free-for-all Discord game in which messages of the form `shorthand = expansion
 
 1. Use Python 3.12+.
 2. Install: `python -m pip install -e ".[dev]"`
-3. Copy `.env.example` to `.env` and configure the bot token, channel IDs, and local AI endpoint.
+3. Copy `.env.example` to `.env`; set the Discord token, channel IDs, and local AI host/port.
 4. Enable the Discord Message Content intent in the Developer Portal.
-5. Start your OpenAI-compatible local inference server.
-6. Run from the repository root: `python -m src.main`
-7. Run tests: `python -m pytest` (or `python tests/run.py`).
+5. Start an OpenAI-compatible local inference server (for example llama.cpp server).
+6. Run from the repository root: `python -m src.main`.
+7. Run all tests: `python tests/run.py` or `python -m pytest`.
 
-The AI service is required. If it fails, the active game in that channel is ended rather than silently awarding partial damage.
+The AI service is required. If it fails or exceeds `MAX_PENDING_EVALUATION_SECONDS`, the active channel game ends rather than awarding partial damage.
 
 ## Modules
 
-- `src/formatter`: reusable discord.py message-to-plain-text formatter with per-domain configuration and presets.
+- `src/formatter`: reusable discord.py message-to-plain-text formatter with independent domain configuration classes and full presets.
 - `src/engine`: Discord-independent parsing, alignment, AI judging, damage resolution, targeting, SQLite persistence, and statistics.
 - `src/bot`: Discord events, slash commands, evaluation debounce, embeds, and message lifecycle.
 - `src/main.py`: application entry point.
@@ -24,16 +24,35 @@ The AI service is required. If it fails, the active game in that channel is ende
 ## Game rules
 
 - Every configured channel has an independent FFA match.
-- A player joins the match by sending a valid `abbreviation = expansion` message.
-- The first valid attack queues damage; damage is applied once a second player has joined.
-- Players can attack repeatedly. The combo is a consecutive sequence of attacks by the same player; another player's attack resets it. Ordinary chat does not reset combos.
-- Combo multiplier is applied to the sum of the player's attacks in that combo: `1 + 0.1 * (attack_count - 1)`.
-- Excess damage carries to the next target at 1.5x; carry into the next turn receives 1.1x. The carry multiplier does not recursively stack.
-- AI judges grammar, relevance, creativity, fun, and special effects. Acronym alignment is validated deterministically.
-- TETR.IO-inspired target modes: RANDOM, EVEN, ELIMS, PAYBACK. PAYBACK prefers players who attacked you; otherwise it falls back to RANDOM.
-- Critical effects: brutal attacks (1.5x), self-glazing (converts part of damage to healing), and reverse-abbreviating a previous opponent message. Partial reverse-message coverage deals 1.1x; full coverage deals 1.5x. Special effects are AI-detected.
-- Reaching 0 HP eliminates a player. A winner and final placement order are recorded.
+- A player joins by sending a valid `abbreviation = expansion` message. The first player's attack waits until a second distinct player joins.
+- Each valid attack by another player closes the previous player's combo. Ordinary chat does not reset combos.
+- Same-player attacks are grouped while evaluation is pending. The bot evaluates the batch, then replaces that player's previous result message with the updated combo total.
+- Combo multiplier is applied to cumulative combo damage: `1 + 0.1 * (attack_count - 1)`.
+- Excess damage carries to the next target at 1.5x once. A successful overkill carry grants 1.1x on the attacker's next turn.
+- AI judges grammar, relevance, creativity, fun, rarity, and special effects. Acronym alignment and damage arithmetic are deterministic.
+- Targeting modes mirror TETR.IO multiplayer: RANDOM, EVEN (least damage received), ELIMS (lowest remaining HP), and PAYBACK (last attacker, otherwise random).
+- Critical effects stack: brutal roast (1.5x), full reverse-message abbreviation (1.5x), and partial reverse-message abbreviation (1.1x). Self-glazing converts a judged portion of damage into healing.
+- Reaching 0 HP eliminates a player. The winner and elimination order are announced and recorded.
 
-## Notes
+## Commands
 
-The formatter's presets are full configuration objects and every output domain can be configured independently. See module docstrings and tests for usage.
+- `/game stats`, `/game players`, `/game leaderboard`, `/game placements`
+- `/leaderboard` for global ELO, eliminations, damage, attacks, victories, and biggest combo turn.
+- `/target` to change targeting mode.
+- `/admin reset` and `/admin status`.
+
+## Formatter example
+
+```python
+from src.formatter import DiscordMessageFormatter, FormatterConfig, FormatterPreset
+
+formatter = DiscordMessageFormatter(preset=FormatterPreset.STANDARD)
+text = formatter.format_messages(discord_messages)
+
+config = FormatterConfig()
+config.author.user_id = True
+config.mentions.channels = False
+custom = DiscordMessageFormatter(config=config)
+```
+
+Formatter presets are complete independent configurations. Each domain (author, timestamp, content, mentions, emoji, replies, attachments, embeds, reactions, and miscellaneous metadata) can be configured separately.
