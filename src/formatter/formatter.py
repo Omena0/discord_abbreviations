@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Sequence
 
 import emoji
 
@@ -19,7 +19,7 @@ class DiscordMessageFormatter:
     """
 
     def __init__(self, config: FormatterConfig | None = None,
-                 preset: FormatterPreset | str = FormatterPreset.STANDARD):
+                 preset: FormatterPreset | str = FormatterPreset.STANDARD) -> None:
         self.config = config.clone() if config else FormatterPreset(preset).build()
 
     @staticmethod
@@ -64,9 +64,9 @@ class DiscordMessageFormatter:
                 obj = guild.get_channel(int(raw))
             return f"#{getattr(obj, 'name', raw)}" if obj else unresolved("channel", raw)
 
-        text = re.sub(r"<@!?(\\d+)>", user, text)
-        text = re.sub(r"<@&(\\d+)>", role, text)
-        text = re.sub(r"<#(\\d+)>", channel, text)
+        text = re.sub(r"<@!?(\d+)>", user, text)
+        text = re.sub(r"<@&(\d+)>", role, text)
+        text = re.sub(r"<#(\d+)>", channel, text)
         if not cfg.everyone_here:
             text = text.replace("@everyone", "everyone").replace("@here", "here")
         return text
@@ -76,7 +76,7 @@ class DiscordMessageFormatter:
         if not cfg.enabled:
             return text
         if cfg.custom_names or cfg.fallback_name:
-            text = re.sub(r"<a?:(\\w+):\\d+>", lambda match: f":{match.group(1)}:", text)
+            text = re.sub(r"<a?:(\w+):\d+>", lambda match: f":{match.group(1)}:", text)
         if not cfg.unicode:
             text = emoji.demojize(text, language="en")
         return text
@@ -154,8 +154,8 @@ class DiscordMessageFormatter:
                 if cfg.embeds.url and embed.url:
                     lines.append(self._indent(embed.url))
                 if cfg.embeds.fields:
-                    for field in embed.fields:
-                        lines.append(self._indent(f"{field.name}: {field.value}"))
+                    for embed_field in embed.fields:
+                        lines.append(self._indent(f"{embed_field.name}: {embed_field.value}"))
                 if cfg.embeds.footer and embed.footer.text:
                     lines.append(self._indent(f"Footer: {embed.footer.text}"))
 
@@ -173,5 +173,5 @@ class DiscordMessageFormatter:
             lines.append(f"System message: {message.type.name}")
         return "\n".join(lines)
 
-    def format_messages(self, messages: list[discord.Message]) -> str:
+    def format_messages(self, messages: Sequence[discord.Message]) -> str:
         return "\n\n".join(self.format_message(message) for message in messages)
