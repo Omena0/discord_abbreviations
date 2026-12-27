@@ -192,7 +192,7 @@ class GameService:
                     if state.match is None or state.match.finished:
                         break
                     result = state.match.apply_attack(
-                        user_id, breakdown, evaluation, self.settings.weights)
+                        user_id, breakdown, evaluation)
                     results.append((message, parsed, result))
                 state.pending_attacks.pop(user_id, None)
                 if results:
