@@ -135,6 +135,33 @@ class GameStore:
                                  (winner.user_id,))
             await db.commit()
 
+    async def abort_match(self, match: Match) -> None:
+        """Close a match without awarding a winner (AI failure or admin reset)."""
+        async with aiosqlite.connect(self.path) as db:
+            match_id = await self._active_match_id(db, match.channel_id)
+            await db.execute(
+                """UPDATE matches SET active=0,ended_at=CURRENT_TIMESTAMP,winner_id=NULL,
+                   placements_json=? WHERE id=?""",
+                (json.dumps(match.placements), match_id),
+            )
+            for player in match.players.values():
+                await db.execute(
+                    """INSERT INTO player_stats(user_id,username) VALUES(?,?)
+                       ON CONFLICT(user_id) DO UPDATE SET username=excluded.username""",
+                    (player.user_id, player.username),
+                )
+                await db.execute(
+                    """INSERT OR REPLACE INTO match_players(
+                       match_id,user_id,username,hp,alive,kills,damage_dealt,damage_received,
+                       attacks,elo,targeting,last_attacker_id)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (match_id, player.user_id, player.username, player.hp, int(player.alive),
+                     player.kills, player.damage_dealt, player.damage_received,
+                     player.total_attacks, player.elo, player.targeting.value,
+                     player.last_attacker_id),
+                )
+            await db.commit()
+
     async def get_elo(self, user_id: int, default: float = 1000.0) -> float:
         async with aiosqlite.connect(self.path) as db:
             cur = await db.execute("SELECT elo FROM player_stats WHERE user_id=?", (user_id,))
