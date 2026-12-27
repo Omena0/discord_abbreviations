@@ -75,6 +75,8 @@
       "docs"
     ],
     "patterns": [
+      "src/**/*.py",
+      "tests/**/*.py",
       "docs/src/*.md",
       "docs/src/**/*.md",
       "docs/*.js",
