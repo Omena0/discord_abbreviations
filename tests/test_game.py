@@ -72,3 +72,20 @@ async def test_abort_match_closes_active_database_record(tmp_path):
         row = await cursor.fetchone()
 
     assert row == (0, None)
+
+
+
+def test_biggest_turn_damage_tracks_actual_damage():
+    match = Match(1)
+    attacker = match.join(1, "attacker")
+    target = match.join(2, "target")
+    target.hp = 5
+    attacker.targeting = __import__("src.engine.models", fromlist=["TargetMode"]).TargetMode.ELIMS
+    breakdown = DamageBreakdown(10, .5, .5, 0, 10, {})
+    evaluation = Evaluation(.5, .5, .5, .5)
+
+    result = match.apply_attack(1, breakdown, evaluation)
+
+    assert result.damage == 12.5
+    assert attacker.turn_damage == 12.5
+    assert attacker.biggest_turn_damage == 12.5
