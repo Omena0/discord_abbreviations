@@ -76,6 +76,7 @@
     ],
     "patterns": [
       "docs/src/*.md",
+      "docs/src/**/*.md",
       "docs/*.js",
       "docs/*.css"
     ],

@@ -6,8 +6,6 @@ from pathlib import Path
 from typing import Any
 
 from .game import Match
-from .models import GamePlayer
-
 import aiosqlite
 
 from .models import Evaluation
