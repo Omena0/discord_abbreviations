@@ -1,10 +1,8 @@
 """Environment-backed application configuration."""
 from __future__ import annotations
-
 import os
 from dataclasses import dataclass
 from pathlib import Path
-
 from dotenv import load_dotenv
 
 
@@ -56,17 +54,19 @@ class Settings:
         load_dotenv(env_file)
         channels = tuple(int(x.strip()) for x in os.getenv("DISCORD_CHANNEL_IDS", "").split(",") if x.strip())
         admins = frozenset(int(x.strip()) for x in os.getenv("ADMIN_USER_IDS", "").split(",") if x.strip())
+        ai_host = os.getenv("AI_HOST", "127.0.0.1")
+        ai_port = _int("AI_PORT", 8080)
         return cls(
             discord_token=os.getenv("DISCORD_TOKEN", ""),
             channel_ids=channels,
             ignore_bots=_bool("IGNORE_BOTS", True),
             include_bots_in_context=_bool("INCLUDE_BOTS_IN_CONTEXT", True),
             history_tokens=_int("HISTORY_TOKENS", 300),
-            ai_base_url=os.getenv("AI_BASE_URL", "http://127.0.0.1:8080/v1"),
+            ai_base_url=os.getenv("AI_BASE_URL", f"http://{ai_host}:{ai_port}/v1"),
             ai_api_key=os.getenv("AI_API_KEY", "local"),
             ai_model=os.getenv("AI_MODEL", "qwen"),
-            ai_host=os.getenv("AI_HOST", "127.0.0.1"),
-            ai_port=_int("AI_PORT", 8080),
+            ai_host=ai_host,
+            ai_port=ai_port,
             ai_timeout_seconds=_float("AI_TIMEOUT_SECONDS", 120),
             ai_temperature=_float("AI_TEMPERATURE", 0),
             ai_max_tokens=_int("AI_MAX_TOKENS", 500),
@@ -82,10 +82,11 @@ class Settings:
             elo_k=_float("ELO_K", 32),
             admin_user_ids=admins,
             weights={
-                "grammar": _float("WEIGHT_GRAMMAR", 0.30),
-                "relevance": _float("WEIGHT_RELEVANCE", 0.25),
-                "creativity": _float("WEIGHT_CREATIVITY", 0.20),
-                "fun": _float("WEIGHT_FUN", 0.25),
+                "grammar": _float("WEIGHT_GRAMMAR", 0.35),
+                "relevance": _float("WEIGHT_RELEVANCE", 0.20),
+                "creativity": _float("WEIGHT_CREATIVITY", 0.15),
+                "fun": _float("WEIGHT_FUN", 0.15),
+                "rarity": _float("WEIGHT_RARITY", 0.15),
             },
             base_damage=_float("BASE_DAMAGE", 10),
             max_context_messages=_int("MAX_CONTEXT_MESSAGES", 100),
