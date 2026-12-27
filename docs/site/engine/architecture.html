@@ -1,4 +1,85 @@
-<!DOCTYPE html><html lang=en data-site-prefix=/discord_abbreviations/><head><meta charset=UTF-8><meta name=viewport content="width=device-width,initial-scale=1"><title>— Abbreviations</title><meta property=og:title content=" — Abbreviations"><meta name=description content=" — Abbreviations documentation"><meta property=og:description content=" — Abbreviations documentation"><meta property=og:type content=website><meta property=og:site_name content="Abbreviations Docs"><meta name=theme-color content=#6366f1><meta name=color-scheme content=dark><link rel=icon href=/discord_abbreviations/favicon.svg type=image/svg+xml><link rel=stylesheet href=/discord_abbreviations/style.css><link rel=stylesheet href=/discord_abbreviations/fonts.css media=print onload='this.media="all"'></head><body><header class=site-header><button class=menu-toggle aria-label="Toggle menu"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg></button><div class=header-brand-row><a rel=prefetch href=/discord_abbreviations/engine/index.html class=header-brand><span class=logo>A</span> Abbreviations</a><div class=version-selector-wrap><select id=version-selector class=version-selector aria-label="Select version">{config.get("_version_options", "")}</select></div></div><div class=header-search><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="header-search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type=text id=header-search placeholder="Search docs… (Ctrl+K)"autocomplete=off><div id=search-results class=search-results></div></div><nav class=header-nav><a rel=prefetch href=/discord_abbreviations/engine/index.html>Docs</a></nav></header><aside class=sidebar><div class=search-box><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg> <input type=text id=sidebar-search placeholder="Search docs…"></div><div class=sidebar-section><div class="sidebar-heading collapsed"data-section=start-here>Start here</div><ul class=sidebar-links><li><a rel=prefetch href=/discord_abbreviations/index.html>Overview</a></li><li><a rel=prefetch href=/discord_abbreviations/getting-started.html>Getting started</a></li><li><a rel=prefetch href=/discord_abbreviations/configuration.html>Configuration</a></li></ul></div><div class=sidebar-section><div class=sidebar-heading data-section=modules>Modules</div><ul class=sidebar-links><li><a rel=prefetch href=/discord_abbreviations/formatter/index.html>Message formatter</a></li><li><a rel=prefetch href=/discord_abbreviations/engine/index.html>Game engine</a></li><li><a rel=prefetch href=/discord_abbreviations/engine/engine/architecture.html class=active>Engine architecture</a></li><li><a rel=prefetch href=/discord_abbreviations/bot/index.html>Discord bot</a></li></ul></div><div class=sidebar-section><div class=sidebar-heading data-section=development>Development</div><ul class=sidebar-links><li><a rel=prefetch href=/discord_abbreviations/development.html>Development</a></li></ul></div></aside><div class=sidebar-overlay></div><main class=main><div class=content><h1>Engine architecture</h1><p>The engine is designed to be importable without discord.py. It accepts plain values and returns typed result objects.</p><h2>Data flow</h2><pre><code class=language-text>Discord message
+<!DOCTYPE html>
+<html lang="en" data-site-prefix="/discord_abbreviations/">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title> — Abbreviations</title>
+  <meta property="og:title" content=" — Abbreviations">
+  <meta name="description" content=" — Abbreviations documentation">
+  <meta property="og:description" content=" — Abbreviations documentation">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Abbreviations Docs">
+  <meta name="theme-color" content="#6366f1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/discord_abbreviations/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/discord_abbreviations/style.css">
+  <link rel="stylesheet" href="/discord_abbreviations/fonts.css">
+</head>
+<body>
+  <!-- Header -->
+  <header class="site-header">
+    <button class="menu-toggle" aria-label="Toggle menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24" aria-hidden="true">
+        <path d="M3 12h18M3 6h18M3 18h18"/>
+      </svg>
+    </button>
+    <div class="header-brand-row">
+      <a rel="prefetch" href="/discord_abbreviations/engine/index.html" class="header-brand">
+          <span class="logo">A</span>
+          Abbreviations
+      </a>
+      <div class="version-selector-wrap">  <select id="version-selector" class="version-selector" aria-label="Select version">    {config.get("_version_options", "")}  </select></div>
+    </div>
+    <div class="header-search">
+      <svg class="header-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24" aria-hidden="true">  <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="text" id="header-search" placeholder="Search docs… (Ctrl+K)" autocomplete="off"><div id="search-results" class="search-results"></div>
+    </div>
+    <nav class="header-nav">
+      <a rel="prefetch" href="/discord_abbreviations/engine/index.html">Docs</a>
+    </nav>
+  </header>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+<div class="search-box">
+  <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true">
+    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+  </svg>
+  <input type="text" id="sidebar-search" placeholder="Search docs…">
+</div>
+<div class="sidebar-section">
+  <div class="sidebar-heading collapsed" data-section="start-here">Start here</div>
+  <ul class="sidebar-links">
+    <li><a rel="prefetch" href="/discord_abbreviations/index.html">Overview</a></li>
+    <li><a rel="prefetch" href="/discord_abbreviations/getting-started.html">Getting started</a></li>
+    <li><a rel="prefetch" href="/discord_abbreviations/configuration.html">Configuration</a></li>
+  </ul>
+</div>
+<div class="sidebar-section">
+  <div class="sidebar-heading" data-section="modules">Modules</div>
+  <ul class="sidebar-links">
+    <li><a rel="prefetch" href="/discord_abbreviations/formatter/index.html">Message formatter</a></li>
+    <li><a rel="prefetch" href="/discord_abbreviations/engine/index.html">Game engine</a></li>
+    <li><a rel="prefetch" href="/discord_abbreviations/engine/engine/architecture.html" class="active">Engine architecture</a></li>
+    <li><a rel="prefetch" href="/discord_abbreviations/bot/index.html">Discord bot</a></li>
+  </ul>
+</div>
+<div class="sidebar-section">
+  <div class="sidebar-heading" data-section="development">Development</div>
+  <ul class="sidebar-links">
+    <li><a rel="prefetch" href="/discord_abbreviations/development.html">Development</a></li>
+  </ul>
+</div>
+  </aside>
+  <div class="sidebar-overlay"></div>
+
+  <!-- Main -->
+  <main class="main">
+    <div class="content">
+      
+      <h1>Engine architecture</h1>
+<p>The engine is designed to be importable without discord.py. It accepts plain values and returns typed result objects.</p>
+<h2>Data flow</h2>
+<pre><code class="language-text">Discord message
     |
     v
 parse_attack() ---- ordinary chat / invalid attack
@@ -18,4 +99,70 @@ Match.apply_attack()
     +---- eliminations and carry damage
     |
     v
-GameStore</code></pre><h2>Modules</h2><table><thead><tr><th>File</th><th>Responsibility</th></tr></thead><tbody><tr><td><code>models.py</code></td><td>Typed data models, scores, player state, target/effect enums</td></tr><tr><td><code>acronym.py</code></td><td>Message parsing and unique sequential alignment</td></tr><tr><td><code>judge.py</code></td><td>Async local model client and response validation</td></tr><tr><td><code>scoring.py</code></td><td>Weighted quality and length-based damage</td></tr><tr><td><code>targeting.py</code></td><td>TETR.IO-inspired target selection</td></tr><tr><td><code>game.py</code></td><td>Match state, combos, crits, damage, healing, elimination</td></tr><tr><td><code>store.py</code></td><td>SQLite persistence and global leaderboards</td></tr></tbody></table><h2>Deterministic vs. subjective</h2><p>The engine does not ask an LLM to decide whether the shorthand structurally matches the expansion. That is a deterministic rule and must be exact.</p><p>The AI is used for judgements that depend on language and context: grammar, relevance, humour, creativity, rarity, roasts, self-glazing, and reverse-message crits.</p><h2>Extending the engine</h2><p>Prefer adding new mechanics as typed fields or enums in <code>models.py</code>, then implementing their numerical effect in <code>game.py</code>. Keep prompt interpretation in <code>judge.py</code> and avoid importing Discord types into this package.</p></div><footer class=site-footer>&copy; 2026 Omena0 &middot; Abbreviations Documentation</footer></main><button class=back-to-top aria-label="Back to top"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button><script id=zstd-data type=text/plain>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</script><script id=code-refs-data type=application/json>[]</script><script id=search-config type=application/json>{"pages":true,"titles":true,"headings":true,"content":true,"symbols":true,"files":true}</script><script id=features-config type=application/json>{"backlinks":true,"related":true,"auto_link":true,"versioning":true,"search":true,"code_references":true,"link_preview":true,"code_highlighting":true,"blockquotes":true,"ext_tags":true,"inline_copy":true}</script><script id=custom-tags-config type=application/json>{"ext":{"label":"Extensions","display":"ext","class":"ext-tag"}}</script><script src=/discord_abbreviations/script.js defer></script></body></html>
+GameStore
+</code></pre>
+<h2>Modules</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>models.py</code></td>
+<td>Typed data models, scores, player state, target/effect enums</td>
+</tr>
+<tr>
+<td><code>acronym.py</code></td>
+<td>Message parsing and unique sequential alignment</td>
+</tr>
+<tr>
+<td><code>judge.py</code></td>
+<td>Async local model client and response validation</td>
+</tr>
+<tr>
+<td><code>scoring.py</code></td>
+<td>Weighted quality and length-based damage</td>
+</tr>
+<tr>
+<td><code>targeting.py</code></td>
+<td>TETR.IO-inspired target selection</td>
+</tr>
+<tr>
+<td><code>game.py</code></td>
+<td>Match state, combos, crits, damage, healing, elimination</td>
+</tr>
+<tr>
+<td><code>store.py</code></td>
+<td>SQLite persistence and global leaderboards</td>
+</tr>
+</tbody>
+</table>
+<h2>Deterministic vs. subjective</h2>
+<p>The engine does not ask an LLM to decide whether the shorthand structurally matches the expansion. That is a deterministic rule and must be exact.</p>
+<p>The AI is used for judgements that depend on language and context: grammar, relevance, humour, creativity, rarity, roasts, self-glazing, and reverse-message crits.</p>
+<h2>Extending the engine</h2>
+<p>Prefer adding new mechanics as typed fields or enums in <code>models.py</code>, then implementing their numerical effect in <code>game.py</code>. Keep prompt interpretation in <code>judge.py</code> and avoid importing Discord types into this package.</p>
+    </div>
+    <footer class="site-footer">
+      &copy; 2026 Omena0 &middot; Abbreviations Documentation
+    </footer>
+  </main>
+
+  <!-- Back to top -->
+  <button class="back-to-top" aria-label="Back to top">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+        <path d="M18 15l-6-6-6 6"/>
+      </svg>
+    </button>
+
+    <script id="zstd-data" type="text/plain">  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</script>
+    <script id="code-refs-data" type="application/json">[]</script>
+    <script id="search-config" type="application/json">{"pages": true, "titles": true, "headings": true, "content": true, "symbols": true, "files": true}</script>
+    <script id="features-config" type="application/json">{"backlinks": true, "related": true, "auto_link": true, "versioning": true, "search": true, "code_references": true, "link_preview": true, "code_highlighting": true, "blockquotes": true, "ext_tags": true, "inline_copy": true}</script>
+    <script id="custom-tags-config" type="application/json">{"ext": {"label": "Extensions", "display": "ext", "class": "ext-tag"}}</script>
+    <script src="/discord_abbreviations/script.js" defer></script>
+</body>
+</html>
