@@ -51,3 +51,27 @@ def test_self_glaze_heals_and_reduces_damage():
     assert result.healing == 5
     assert attacker.hp == 205
     assert result.combo_total_damage == 5
+
+import pytest
+
+from src.engine.store import GameStore
+
+
+@pytest.mark.asyncio
+async def test_abort_match_closes_active_database_record(tmp_path):
+    store = GameStore(tmp_path / "game.sqlite3")
+    await store.initialize()
+    match = Match(123)
+    match.join(1, "one")
+    match.join(2, "two")
+    await store.abort_match(match)
+
+    import aiosqlite
+
+    async with aiosqlite.connect(store.path) as db:
+        cursor = await db.execute(
+            "SELECT active, winner_id FROM matches WHERE channel_id=?", (123,)
+        )
+        row = await cursor.fetchone()
+
+    assert row == (0, None)
