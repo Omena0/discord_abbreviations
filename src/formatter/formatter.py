@@ -81,6 +81,10 @@ class DiscordMessageFormatter:
             text = emoji.demojize(text, language="en")
         return text
 
+    def _normalize_text(self, text: str, message: discord.Message) -> str:
+        """Resolve Discord-specific markup in any user-authored text field."""
+        return self._decode_emojis(self._decode_mentions(text, message))
+
     def _indent(self, content: str) -> str:
         cfg = self.config.content
         lines = content.splitlines() if cfg.preserve_multiline else [content.replace("\n", " ")]
@@ -121,15 +125,13 @@ class DiscordMessageFormatter:
                 reply_author = self._name(referenced.author, str(referenced.author)) if cfg.reply.include_author else "message"
                 lines.append(f"Replying to {reply_author}:")
                 if cfg.reply.include_content and referenced.content:
-                    reply = self._decode_emojis(
-                        self._decode_mentions(referenced.content, referenced)
-                    )
+                    reply = self._normalize_text(referenced.content, referenced)
                     lines.append(self._indent(reply))
             else:
                 lines.append(f"Replying to message {message.reference.message_id}")
 
         if cfg.content.enabled and message.content:
-            content = self._decode_emojis(self._decode_mentions(message.content, message))
+            content = self._normalize_text(message.content, message)
             lines.append(self._indent(content))
 
         if cfg.attachments.enabled:
@@ -141,23 +143,26 @@ class DiscordMessageFormatter:
                     metadata.append(attachment.content_type)
                 lines.append(": ".join(metadata))
                 if cfg.attachments.alt_text and attachment.description:
-                    lines.append(self._indent(attachment.description))
+                    lines.append(self._indent(self._normalize_text(attachment.description, message)))
                 if cfg.attachments.url:
                     lines.append(self._indent(attachment.url))
 
         if cfg.embeds.enabled:
             for embed in message.embeds:
                 if cfg.embeds.title and embed.title:
-                    lines.append(f"Embed: {embed.title}")
+                    lines.append(f"Embed: {self._normalize_text(embed.title, message)}")
                 if cfg.embeds.description and embed.description:
-                    lines.append(self._indent(embed.description))
+                    lines.append(self._indent(self._normalize_text(embed.description, message)))
                 if cfg.embeds.url and embed.url:
                     lines.append(self._indent(embed.url))
                 if cfg.embeds.fields:
                     for embed_field in embed.fields:
-                        lines.append(self._indent(f"{embed_field.name}: {embed_field.value}"))
+                        field_name = self._normalize_text(embed_field.name, message)
+                        field_value = self._normalize_text(embed_field.value, message)
+                        lines.append(self._indent(f"{field_name}: {field_value}"))
                 if cfg.embeds.footer and embed.footer.text:
-                    lines.append(self._indent(f"Footer: {embed.footer.text}"))
+                    footer = self._normalize_text(embed.footer.text, message)
+                    lines.append(self._indent(f"Footer: {footer}"))
 
         if cfg.reactions.enabled and message.reactions:
             reaction_text = []
