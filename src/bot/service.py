@@ -90,14 +90,15 @@ class GameService:
                 state.notifications.clear()
                 state.finish_notified = False
 
-            is_new_player = message.author.id not in state.match.players
             elo = await self.store.get_elo(message.author.id, self.settings.default_elo)
-            player = state.match.join(message.author.id, message.author.display_name, elo)
-            if is_new_player:
-                try:
-                    player.targeting = TargetMode(self.settings.default_targeting)
-                except ValueError:
-                    player.targeting = TargetMode.RANDOM
+            async with state.apply_lock:
+                is_new_player = message.author.id not in state.match.players
+                player = state.match.join(message.author.id, message.author.display_name, elo)
+                if is_new_player:
+                    try:
+                        player.targeting = TargetMode(self.settings.default_targeting)
+                    except ValueError:
+                        player.targeting = TargetMode.RANDOM
 
             previous_attacker = state.current_attacker_id
             if previous_attacker is not None and previous_attacker != message.author.id:
@@ -110,9 +111,10 @@ class GameService:
             state.history.append(message)
             state.history = state.history[-self.settings.max_context_messages:]
             state.current_attacker_id = message.author.id
-            state.pending_attacks.setdefault(message.author.id, []).append((message, parsed))
-            if sum(p.alive for p in state.match.players.values()) >= 2:
-                self._restart_evaluation(message.channel, message.author.id, state)
+            async with state.apply_lock:
+                state.pending_attacks.setdefault(message.author.id, []).append((message, parsed))
+                if sum(p.alive for p in state.match.players.values()) >= 2:
+                    self._restart_evaluation(message.channel, message.author.id, state)
 
     def _restart_evaluation(self, channel: discord.abc.Messageable,
                             user_id: int, state: ChannelState) -> None:
@@ -128,8 +130,13 @@ class GameService:
 
     async def _force_flush(self, channel: discord.abc.Messageable,
                            user_id: int, state: ChannelState) -> None:
-        if not state.pending_attacks.get(user_id):
+        async with state.apply_lock:
+            has_pending = bool(state.pending_attacks.get(user_id))
+        if not has_pending:
             return
+        # Wait for any in-flight state mutation before cancelling/restarting it.
+        async with state.apply_lock:
+            pass
         old = state.tasks.pop(user_id, None)
         if old and not old.done():
             old.cancel()
