@@ -1,6 +1,8 @@
 """Local OpenAI-compatible AI judge. No hosted API is required."""
 from __future__ import annotations
 import json
+from collections.abc import Mapping, Sequence
+from typing import Any
 from openai import AsyncOpenAI
 from .models import Evaluation, SpecialEffect
 
@@ -28,12 +30,12 @@ summary is one short user-facing explanation of the result, not internal reasoni
 
 class AIJudge:
     def __init__(self, base_url: str, api_key: str, model: str,
-                 timeout: float = 120, temperature: float = 0, max_tokens: int = 500):
+                 timeout: float = 120.0, temperature: float = 0.0, max_tokens: int = 500) -> None:
         self.client = AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
         self.model, self.temperature, self.max_tokens = model, temperature, max_tokens
 
     async def evaluate(self, *, context: str, author: str, shorthand: str,
-                       expansion: str, previous_messages: list[dict]) -> Evaluation:
+                       expansion: str, previous_messages: Sequence[Mapping[str, str]]) -> Evaluation:
         payload = {"author": author, "shorthand": shorthand, "expansion": expansion,
                    "recent_chat": context, "previous_messages": previous_messages}
         response = await self.client.chat.completions.create(
@@ -45,7 +47,7 @@ class AIJudge:
         data = json.loads(response.choices[0].message.content or "{}")
         def score(key: str) -> float:
             return max(0.0, min(1.0, float(data.get(key, 0))))
-        effects = []
+        effects: list[SpecialEffect] = []
         raw_effects = data.get("effects", [])
         if isinstance(raw_effects, str):
             raw_effects = [raw_effects]
