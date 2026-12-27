@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from collections.abc import Sequence
+from typing import Sequence
 import discord
 from ..config import Settings
 from ..engine.acronym import parse_attack
