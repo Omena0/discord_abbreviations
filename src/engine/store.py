@@ -64,7 +64,7 @@ class GameStore:
     async def record_attack(self, *, channel_id: int, attacker_id: int, username: str,
                             target_id: int | None, message_id: int, shorthand: str,
                             expansion: str, damage: float, evaluation: Evaluation,
-                            combo_total: float = 0.0) -> None:
+                            turn_damage: float = 0.0) -> None:
         async with aiosqlite.connect(self.path) as db:
             match_id = await self._active_match_id(db, channel_id)
             await db.execute(
@@ -83,7 +83,7 @@ class GameStore:
                    ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,
                    damage=damage+excluded.damage, attacks=attacks+1,
                    biggest_turn=MAX(biggest_turn,excluded.biggest_turn)""",
-                (attacker_id, username, damage, 1, combo_total),
+                (attacker_id, username, damage, 1, turn_damage),
             )
             await db.commit()
 
@@ -128,7 +128,7 @@ class GameStore:
                 await db.execute(
                     """UPDATE player_stats SET eliminations=eliminations+?,
                        biggest_turn=MAX(biggest_turn,?) WHERE user_id=?""",
-                    (player.kills, player.turn_damage, player.user_id),
+                    (player.kills, max(player.biggest_turn_damage, player.turn_damage), player.user_id),
                 )
             if winner:
                 await db.execute("UPDATE player_stats SET victories=victories+1 WHERE user_id=?",
