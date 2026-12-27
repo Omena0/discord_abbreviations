@@ -68,12 +68,14 @@ class GameService:
                     state.history = state.history[-self.settings.max_context_messages:]
                 return
 
-            state.history.append(message)
-            state.history = state.history[-self.settings.max_context_messages:]
             parsed = parse_attack(message.content)
             if parsed is None:
+                state.history.append(message)
+                state.history = state.history[-self.settings.max_context_messages:]
                 return
             if not parsed.valid:
+                state.history.append(message)
+                state.history = state.history[-self.settings.max_context_messages:]
                 await self._invalid(message, parsed.error or "Invalid acronym alignment.")
                 return
 
@@ -99,12 +101,14 @@ class GameService:
 
             previous_attacker = state.current_attacker_id
             if previous_attacker is not None and previous_attacker != message.author.id:
-                # A valid attack by another player closes the previous combo.
-                # Flush it before queuing the new attack, preserving chat order.
+                # Flush before appending the new attack, so the prior judge sees
+                # only messages that actually preceded its attack.
                 await self._force_flush(message.channel, previous_attacker, state)
                 if state.match and state.match.finished:
                     return
 
+            state.history.append(message)
+            state.history = state.history[-self.settings.max_context_messages:]
             state.current_attacker_id = message.author.id
             state.pending_attacks.setdefault(message.author.id, []).append((message, parsed))
             if sum(p.alive for p in state.match.players.values()) >= 2:
