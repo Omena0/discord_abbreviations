@@ -44,6 +44,14 @@ class AIJudge:
                       {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
         )
         data = json.loads(response.choices[0].message.content or "{}")
+        required_scores = {"grammar", "relevance", "creativity", "fun", "rarity"}
+        missing_scores = required_scores.difference(data)
+        if missing_scores:
+            raise ValueError(
+                "AI judge response is missing required scores: "
+                + ", ".join(sorted(missing_scores))
+            )
+
         def score(key: str) -> float:
             return max(0.0, min(1.0, float(data.get(key, 0))))
         effects: list[SpecialEffect] = []
