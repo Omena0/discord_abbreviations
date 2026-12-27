@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .game import Match
 import aiosqlite
 
+from .game import Match
 from .models import Evaluation
 
 
