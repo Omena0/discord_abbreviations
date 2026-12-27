@@ -1,6 +1,7 @@
 """Deterministic damage math around AI-provided quality dimensions."""
 from __future__ import annotations
 from dataclasses import dataclass
+from collections.abc import Mapping
 from .acronym import validate_expansion
 from .models import Evaluation
 
@@ -16,7 +17,7 @@ class DamageBreakdown:
 
 
 def score_attack(shorthand: str, expansion: str, evaluation: Evaluation,
-                 *, weights: dict[str, float], base_damage: float = 10.0) -> DamageBreakdown:
+                 *, weights: Mapping[str, float], base_damage: float = 10.0) -> DamageBreakdown:
     parsed = validate_expansion(shorthand, expansion)
     if not parsed.valid:
         raise ValueError(parsed.error or "Invalid reverse acronym.")
