@@ -151,6 +151,8 @@ def register_commands(bot: AbbreviationBot) -> None:
         if state:
             for task in state.tasks.values():
                 task.cancel()
+            if state.match and not state.match.finished:
+                await bot.service.store.abort_match(state.match)
             state.tasks.clear()
             state.pending_attacks.clear()
             state.match = None
