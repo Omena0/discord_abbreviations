@@ -11,19 +11,18 @@ Score each dimension from 0 to 1:
 - relevance: how well the expansion connects to the recent conversation, including indirect associations.
 - creativity: novelty, cleverness and surprising wordplay.
 - fun: how funny/entertaining it is.
-- rarity: how uncommon the actual vocabulary is, not how long or misspelled the words are.
-Usernames are valid common words. Plausible invented words that sound real and fit the grammar are acceptable.
-Do not reward mere keyword repetition. Do not penalize intentional absurdity.
-Detect one special effect:
-- none
+- rarity: uncommon vocabulary, not long/misspelled words. Usernames are common words.
+Plausible invented words that sound real and fit the grammar are acceptable. Do not reward mere keyword repetition.
+Detect zero or more independent effects; they can stack:
 - brutal: a particularly harsh roast aimed at another player; 1.5x.
 - self_glaze: author praises or hypes themselves; convert a portion of attack power to healing.
-- reverse_crit: expansion reverse-abbreviates one complete previous message by another player, preserving all alphanumeric characters in order; 1.5x.
-- partial_reverse_crit: it covers a non-empty proper portion of one previous message in order; 1.1x.
-Use only one previous message for reverse crit. Prefer exact complete coverage over partial. Specials are not awarded merely for mentioning a previous message.
-Return JSON only: grammar, relevance, creativity, fun, rarity, effect, reverse_coverage,
-self_heal_fraction, reasoning. All scores and fractions are 0..1. reasoning is a concise private
-rationale suitable for an ephemeral explanation, not user-facing damage text.
+- reverse_crit: expansion reverse-abbreviates one complete previous message by another player,
+  preserving all alphanumeric characters in order; 1.5x.
+- partial_reverse_crit: covers a non-empty proper portion of one previous message in order; 1.1x.
+Use only one previous message for reverse crit. Do not award brutal for a self-directed roast.
+Return JSON only: grammar, relevance, creativity, fun, rarity, effects (array of effect names),
+reverse_coverage, self_heal_fraction, reasoning. All scores/fractions are 0..1.
+reasoning is a concise private rationale suitable for an ephemeral explanation.
 """
 
 
@@ -46,14 +45,18 @@ class AIJudge:
         data = json.loads(response.choices[0].message.content or "{}")
         def score(key: str) -> float:
             return max(0.0, min(1.0, float(data.get(key, 0))))
-        try:
-            effect = SpecialEffect(data.get("effect", "none"))
-        except ValueError:
-            effect = SpecialEffect.NONE
+        effects = []
+        for raw in data.get("effects", []):
+            try:
+                parsed = SpecialEffect(raw)
+            except ValueError:
+                continue
+            if parsed is not SpecialEffect.NONE and parsed not in effects:
+                effects.append(parsed)
         return Evaluation(
             grammar=score("grammar"), relevance=score("relevance"),
             creativity=score("creativity"), fun=score("fun"), rarity=score("rarity"),
-            effect=effect, reverse_coverage=score("reverse_coverage"),
+            effects=effects, reverse_coverage=score("reverse_coverage"),
             self_heal_fraction=score("self_heal_fraction"),
             reasoning=str(data.get("reasoning", "")),
         )
