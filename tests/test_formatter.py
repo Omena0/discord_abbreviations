@@ -58,3 +58,15 @@ def test_everyone_and_here_can_be_disabled():
     formatter = DiscordMessageFormatter(config=config)
     message = SimpleNamespace(guild=None, mentions=[], role_mentions=[], channel_mentions=[])
     assert formatter._decode_mentions("@everyone @here", message) == "everyone here"
+
+
+
+def test_normalize_text_decodes_mentions_and_emojis():
+    from types import SimpleNamespace
+
+    formatter = DiscordMessageFormatter()
+    member = SimpleNamespace(id=42, display_name="Omena")
+    message = SimpleNamespace(
+        guild=None, mentions=[member], role_mentions=[], channel_mentions=[]
+    )
+    assert formatter._normalize_text("Hi <@42> <:blob:123>", message) == "Hi @Omena :blob:"
