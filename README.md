@@ -7,7 +7,7 @@ A free-for-all Discord game in which messages of the form `shorthand = expansion
 
 ## Run
 
-1. Use Python 3.12+.
+1. Use Python 3.12+ (including 3.15).
 2. Install: `python -m pip install -e ".[dev]"`
 3. Copy `.env.example` to `.env`; set the Discord token, channel IDs, and local AI host/port.
 4. Enable the Discord Message Content intent in the Developer Portal.
@@ -59,3 +59,15 @@ custom = DiscordMessageFormatter(config=config)
 ```
 
 Formatter presets are complete independent configurations. Each domain (author, timestamp, content, mentions, emoji, replies, attachments, embeds, reactions, and miscellaneous metadata) can be configured separately.
+
+## Development checks
+
+The test matrix covers Python 3.12–3.15 and the Python 3.15 free-threaded build (`3.15t`). Run the quality checks locally with:
+
+```bash
+basedpyright
+ruff check src tests
+python tests/run.py
+```
+
+Basedpyright uses its `basic` type-checking mode.
