@@ -1,7 +1,7 @@
 """Deterministic damage math around AI-provided quality dimensions."""
 from __future__ import annotations
 from dataclasses import dataclass
-from collections.abc import Mapping
+from typing import Mapping
 from .acronym import validate_expansion
 from .models import Evaluation
 
